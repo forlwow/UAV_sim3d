@@ -69,8 +69,8 @@ def serve(output, port):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('task', nargs='?', choices=['preview','inspect']+[s.removeprefix('patrol_dot20_') for s in SCENARIOS],
-                        default='preview', help='preview 为预设机位，inspect 为键盘观察。其他选项运行真实任务和模拟终端')
+    parser.add_argument('task', nargs='?', choices=['preview','inspect','replay']+[s.removeprefix('patrol_dot20_') for s in SCENARIOS],
+                        default='preview', help='replay 打开已有回放目录，preview 为预设机位，inspect 为键盘观察。其他选项运行真实任务和模拟终端')
     parser.add_argument('--repo', type=Path, default=Path(os.environ.get('UAV_VISION', DEFAULT_REPO)))
     parser.add_argument('--backend', choices=['auto','cpu','d3d12','system'], default='auto')
     parser.add_argument('--output', type=Path, help='新建运行目录，默认 runs/日期-任务')
@@ -81,6 +81,18 @@ def main():
                         help='开启本机 HTTP 监看，任务结束后按 Ctrl+C 退出')
     parser.add_argument('--timeout', type=float, default=150., help='任务超时秒数')
     args = parser.parse_args()
+    if args.task == 'replay':
+        from .catalog import ROOT as runs, build_catalog
+        build_catalog()
+        httpd = serve(runs, 8766 if args.live is None else args.live)
+        print('仅查看已有录像，按 Ctrl+C 退出。', flush=True)
+        try:
+            while True:
+                time.sleep(.5)
+        except KeyboardInterrupt:
+            httpd.shutdown()
+            httpd.server_close()
+        return 0
     follow = args.task in ('follow','follow_loss')
     if args.fixed_ring and not follow:
         parser.error('--fixed-ring 仅用于跟随场景')

@@ -71,7 +71,8 @@ aside{grid-template-columns:1fr}.pair{gap:5px;margin-top:8px}.pair .shot span{fo
     <div><h1 id="heading">双目任务回放</h1><div class="sub" id="scenario"></div></div></div>
   <div class="row status"><span>本地仿真 · 未连接实机</span><button class="live" id="latest" aria-pressed="true" hidden>跟随最新帧</button><span class="tag" id="result"></span></div>
 </header>
-<div class="warn" id="warning" hidden>部分图像读取失败，请确认回放目录中的图片文件完整。</div>
+<div class="warn" id="warning" hidden></div>
+<div id="reduced" class="note" hidden>正在使用内嵌预览图。要查看原图，可在仿真目录运行 ./run replay 并打开终端显示的地址。</div>
 <div id="network" class="warn" hidden></div>
 <main>
   <section>
@@ -128,7 +129,7 @@ aside{grid-template-columns:1fr}.pair{gap:5px;margin-top:8px}.pair .shot span{fo
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const {meta:m, frames:f, live}=JSON.parse($('recording').textContent);
+const {meta:m, frames:f, images=[], live}=JSON.parse($('recording').textContent);
 let last=f.length-1, streaming=live, following=live;
 const n=(x,d=2)=>Number.isFinite(x)?x.toFixed(d):'—', xyz=v=>v.map(x=>n(x)).join('   ');
 const clock=t=>String(Math.floor(Math.round(10*t)/600)).padStart(2,'0')+':'+(Math.round(10*t)%600/10).toFixed(1).padStart(4,'0');
@@ -174,7 +175,31 @@ if(last<0){
   $('stage').textContent='正在等待首帧';$('now').textContent=clock(0);
 }
 }
-for(const id of ['view','left','right'])$(id).onerror=()=>{$('warning').hidden=false};
+// 单文件预览器有时只转发 HTML，无法访问同目录 media/。
+const failed=new Map(), reduced=new Set();
+const detached=['about:','blob:','data:'].includes(location.protocol);
+function frameImage(id,key,s){
+  const img=$(id), path=localPath(s[key]), jpg=images[s.backup?.[key]];
+  const update=()=>{
+    $('warning').hidden=failed.size===0;
+    $('warning').textContent='无法显示 '+[...failed.values()].join('、')+'，请检查本场次的 media 目录。';
+    $('reduced').hidden=reduced.size===0;
+  };
+  const useBackup=()=>{
+    reduced.add(id);
+    img.src='data:image/jpeg;base64,'+jpg;
+  };
+  img.onerror=()=>{
+    if(jpg&&!img.getAttribute('src').startsWith('data:')){useBackup();return}
+    failed.set(id,path);update();
+  };
+  img.onload=()=>{
+    failed.delete(id);
+    if(!img.getAttribute('src').startsWith('data:'))reduced.delete(id);
+    update();
+  };
+  if(detached&&jpg)useBackup();else img.src=path;
+}
 let i=0, playing=false, baseTime, baseAt, zoomKey;
 let bounds;
 function resizeMap(){
@@ -237,7 +262,7 @@ $('mark').onchange=paintMarks;
 function show(index){
   if(last<0)return;
   i=Math.max(0,Math.min(last,index)); const s=f[i],p=s.p,t=s.target;
-  for(const id of ['view','left','right'])$(id).src=localPath(s[id]);
+  for(const id of ['view','left','right'])frameImage(id,id,s);
   const phase=preview?'预设机位 '+(i+1)+' / '+f.length:phases(s);
   $('stage').textContent=phase;
   $('number').textContent='第 '+(i+1)+' / '+f.length+' 帧';
@@ -248,7 +273,7 @@ function show(index){
   $('visibility').textContent=n(m.diameter*100,0)+' cm · '+(s.hidden?(m.scenario.endsWith('dash')?'模拟穿纸后移除':'已隐藏'):'已放置');
   $('visibility').style.color=s.hidden?'#ffac87':'';
   $('prev').disabled=i===0;$('next').disabled=i===last;
-  if($('zoom').open){$('zoomImg').src=localPath(s[zoomKey]);$('zoomTitle').textContent=({view:'外部视角',left:'左目',right:'右目'})[zoomKey]+'  ·  '+clock(s.t)+'  ·  '+phase}
+  if($('zoom').open){frameImage('zoomImg',zoomKey,s);$('zoomTitle').textContent=({view:'外部视角',left:'左目',right:'右目'})[zoomKey]+'  ·  '+clock(s.t)+'  ·  '+phase}
   paintMarks();map();
 }
 function pause(){playing=false;$('playIcon').setAttribute('href','#start');$('play').setAttribute('aria-label','播放')}
