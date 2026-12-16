@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>双目任务回放 · UAV Sim 3D</title>
+<style>
+:root{--bg:#0d1116;--panel:#141a21;--edge:#29323c;--muted:#9eaebe;--ink:#f0f5fa;--a:#6ee7c4;--r:#ff746d;--num:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft Yahei","Noto Sans CJK SC",sans-serif}
+.wrap{width:min(1480px,96vw);margin:auto;padding:19px 0}svg{vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+header,.row,.title,.legend,.transport,.controls,footer{display:flex;align-items:center;gap:12px}
+header{justify-content:space-between;margin-bottom:17px}.brand{color:var(--a);width:38px;height:38px}
+h1{font-size:19px;margin:0;letter-spacing:.035em;font-weight:650}.sub{font:12px var(--num);color:var(--muted);margin-top:5px}
+.status{font-size:13px;color:var(--muted);flex-wrap:wrap;justify-content:flex-end}.tag{color:var(--a);background:#19332f;padding:5px 10px;border-radius:5px;font-weight:600}
+.failed{color:var(--r);background:#381f24}.neutral{color:#c4d2e3;background:#253043}
+main{display:grid;grid-template-columns:2fr 1fr;gap:14px;align-items:start}main>*{min-width:0}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:12px;overflow:hidden}
+button,select{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent;padding:0}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
+.shot{display:block;position:relative;aspect-ratio:16/9;background:#080d12;width:100%;overflow:hidden;cursor:zoom-in}
+.shot img{display:block;width:100%;height:100%;object-fit:contain}
+.shot span{position:absolute;display:flex;align-items:center;gap:7px;background:#090f17bd;border:1px solid #ffffff21;border-radius:5px;font-weight:550;font-size:12px;padding:5px 9px;left:12px;top:12px}
+.shot .expand{left:auto;right:12px;padding:6px;opacity:0}.shot:is(:hover,:focus-visible) .expand{opacity:1}.shot svg{width:15px;height:15px}
+.shot em{font:600 13px var(--num);color:var(--a)}.shot .stage{top:auto;bottom:12px;max-width:90%;font-size:13px}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;color:var(--a)}
+.transport{padding:12px 16px;gap:14px}.controls{gap:5px;flex-shrink:0}.controls button{width:32px;height:34px;display:grid;place-items:center;border-radius:7px}
+.controls svg{width:18px;height:18px}#play{color:#092a22;background:var(--a);width:38px}
+.controls button:hover,select:hover{background:#283442}#play:hover{background:#a9f7df}
+select{padding:4px 6px;background:#1e2833;border-radius:6px;font:13px var(--num)}
+.clock{font:13px var(--num);white-space:nowrap}.clock small{color:var(--muted);font-size:inherit}
+input{margin:0;min-width:55px;flex:1;accent-color:var(--a);cursor:pointer}
+:disabled{opacity:.45;cursor:default}.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+.title{padding:14px 16px;font-weight:600;justify-content:space-between}.note{font-size:12px;color:var(--muted);font-weight:400}
+#map{display:block;width:100%;height:clamp(215px,24vw,354px);background:#10161d}
+.legend{font-size:12px;color:var(--muted);gap:16px;padding:11px 16px}.legend i{margin-right:6px}.legend .target{color:var(--r)}.legend .ring{color:#e6c38a;border-radius:0;height:2px;width:12px;vertical-align:middle}
+.details{margin-top:14px}.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:13px 8px;padding:2px 16px 15px}
+.metric{color:var(--muted);font-size:12px}.metric b{color:var(--ink);font:600 clamp(18px,1.75vw,26px) var(--num);display:inline-block;padding:4px 5px 0 0}
+.values{padding:8px 16px 10px;border-top:1px solid var(--edge)}
+.values div{display:flex;justify-content:space-between;color:var(--muted);align-items:center;font-size:12px;gap:8px;padding:6px 0}
+.values b{font:13px var(--num);color:var(--ink);text-align:right;overflow-wrap:anywhere}
+#visibility{color:var(--a)}footer{justify-content:space-between;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:16px}
+dialog{width:min(96vw,160vh);max-width:none;border:1px solid var(--edge);padding:0;background:#090e14;border-radius:10px;overflow:hidden}
+dialog::backdrop{background:#05090edf}dialog img{width:100%;display:block;object-fit:contain;max-height:80vh}
+#close{padding:4px 10px;border-radius:6px;background:var(--edge);font-size:13px}.warn{color:var(--r);margin-bottom:12px}
+@media(max-width:940px){main{grid-template-columns:1fr}.wrap{max-width:800px;width:95vw}aside{display:grid;grid-template-columns:1fr 1fr;gap:12px}.details{margin:0}#map{height:265px}.legend{gap:10px;padding:11px 12px}}
+@media(max-width:620px){.wrap{padding-top:12px}.brand{width:29px;height:29px}h1{font-size:16px}.sub{font-size:10px;overflow-wrap:anywhere}.status{gap:4px;font-size:11px;flex-shrink:0;flex-direction:column;align-items:end}.tag{font-size:11px;padding:3px 6px}
+aside{grid-template-columns:1fr}.pair{gap:5px;margin-top:8px}.pair .shot span{font-size:10px;left:5px;top:5px;padding:1px 5px}.transport{gap:6px;padding:8px;flex-wrap:wrap;justify-content:space-between}
+.controls{gap:1px}.clock{font-size:12px}input{order:-1;flex:0 0 100%}main{gap:10px}.metrics{grid-template-columns:repeat(2,1fr)}footer{gap:6px}.shot .stage{left:6px;bottom:6px;font-size:11px}.title{padding:12px}}
+.live{border:1px solid #389c82;background:#1a3834;font-size:12px;color:var(--a);border-radius:6px;padding:4px 8px}
+.live[aria-pressed=false]{background:transparent;color:var(--muted);border-color:var(--edge)}
+#overlay{font-size:12px;color:var(--muted);display:flex;gap:5px;align-items:center;cursor:pointer}
+#mark{min-width:auto;flex:0 0 auto}
+#leftMarks,#zoomMarks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#zoomPhoto{position:relative}#zoomPhoto svg{height:100%;width:100%}
+.shot img:not([src]){visibility:hidden}.status:has(#latest:not([hidden])){gap:8px}
+@media(max-width:620px){#overlay{font-size:11px}.live{padding:2px 5px}}
+#chapters{font-size:12px;font-family:inherit;max-width:94px}
+@media(max-width:620px){#chapters{max-width:80px}}
+@media(max-width:390px){#chapters{order:2;max-width:none;width:100%}}
+</style>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs>
+<symbol id="enlarge" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+<symbol id="back" viewBox="0 0 24 24"><path d="M5 5v14M19 5 8 12l11 7z"/></symbol>
+<symbol id="start" viewBox="0 0 24 24"><path fill="currentColor" d="m7 4 13 8-13 8z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></symbol>
+</defs></svg>
+<div class="wrap">
+<header>
+  <div class="row"><svg class="brand" viewBox="0 0 40 40" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="30" cy="10" r="7"/><circle cx="10" cy="30" r="7"/><circle cx="30" cy="30" r="7"/><path d="M10 10l20 20M30 10 10 30" stroke-width="3"/><rect x="15" y="13" width="10" height="14" rx="3" fill="#6ee7c4"/></svg>
+    <div><h1 id="heading">双目任务回放</h1><div class="sub" id="scenario"></div></div></div>
+  <div class="row status"><span>本地仿真 · 未连接实机</span><button class="live" id="latest" aria-pressed="true" hidden>跟随最新帧</button><span class="tag" id="result"></span></div>
+</header>
+<div class="warn" id="warning" hidden>部分图像读取失败，请确认回放目录中的图片文件完整。</div>
+<div id="network" class="warn" hidden></div>
+<main>
+  <section>
+    <div class="card">
+      <button class="shot" data-view="view" aria-label="放大外部视角"><img id="view" alt="三维场景"><span><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>外部视角</span>
+        <span class="expand"><svg><use href="#enlarge"/></svg></span>
+        <span class="stage"><i class="dot"></i><strong id="stage"></strong></span>
+      </button>
+      <div class="transport">
+        <div class="controls">
+          <button id="prev" aria-label="上一帧" title="上一帧（←）"><svg><use href="#back"/></svg></button>
+          <button id="play" aria-label="播放" title="播放或暂停（空格）"><svg><use id="playIcon" href="#start"/></svg></button>
+          <button id="next" aria-label="下一帧" title="下一帧（→）"><svg style="transform:rotate(180deg)"><use href="#back"/></svg></button>
+        </div>
+        <div class="clock"><span id="now"></span><small> / <span id="end"></span></small></div>
+        <input type="range" min="0" step="1" id="seek" aria-label="回放位置">
+        <select id="chapters" aria-label="选择任务阶段" hidden></select>
+        <select id="speed" aria-label="播放速度"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      </div>
+    </div>
+    <div class="pair">
+      <button class="card shot" data-view="left"><img id="left" alt="放大左目"><svg id="leftMarks" viewBox="0 0 960 540"></svg><span><em>L</em>左目</span></button>
+      <button class="card shot" data-view="right"><img id="right" alt="放大右目"><span><em>R</em>右目</span></button>
+    </div>
+  </section>
+  <aside>
+    <section class="card">
+      <div class="title"><span id="mapTitle">飞行轨迹</span><span class="note" id="gridLabel"></span></div>
+      <canvas id="map" aria-label="世界坐标系俯视图"></canvas>
+      <div class="legend"><span><i class="dot"></i>飞机</span><span id="ringLegend"><i class="dot ring"></i>环面</span><span><i class="dot target"></i>红点</span></div>
+    </section>
+    <section class="card details">
+      <div class="title"><span>仿真真值</span><span class="note" id="number"></span></div>
+      <div class="metrics">
+        <div class="metric">距红点（水平）<br><b id="range"></b>m</div>
+        <div class="metric">机心高度 Z<br><b id="height"></b>m</div>
+        <div class="metric">偏航角<br><b id="yaw"></b>°</div>
+        <div class="metric">画面渲染<br><b id="render"></b>ms</div>
+      </div>
+      <div class="values">
+        <div>飞机 XYZ (m)<b id="pos"></b></div>
+        <div>红点 XYZ (m)<b id="dot"></b></div>
+        <div>红点设置<b id="visibility"></b></div>
+        <div>单目尺寸<b id="size"></b></div>
+        <div>双目基线<b id="base"></b></div>
+      </div>
+    </section>
+  </aside>
+</main>
+<footer><label id="overlay"><input type="checkbox" id="mark" checked>标记左目检测候选</label><span id="revision"></span><span>点击画面放大 · 空格播放或暂停 · ← → 逐帧</span></footer>
+</div>
+<dialog id="zoom"><div class="title"><span id="zoomTitle"></span><button id="close">关闭　Esc</button></div><div id="zoomPhoto"><img id="zoomImg" alt="放大图"><svg id="zoomMarks" viewBox="0 0 960 540"></svg></div></dialog>
+<script id="recording" type="application/json"><!--REPLAY_DATA--></script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const {meta:m, frames:f, live}=JSON.parse($('recording').textContent);
+let last=f.length-1, streaming=live, following=live;
+const n=(x,d=2)=>Number.isFinite(x)?x.toFixed(d):'—', xyz=v=>v.map(x=>n(x)).join('   ');
+const clock=t=>String(Math.floor(Math.round(10*t)/600)).padStart(2,'0')+':'+(Math.round(10*t)%600/10).toFixed(1).padStart(4,'0');
+const names={patrol_dot20_dock:'斜视抵近与停靠',patrol_dot20_follow:'移动红点跟随',patrol_dot20_follow_loss:'跟随丢失回退',patrol_dot20_dash:'正面穿环',patrol_dot20_side_dash:'斜视抵近与穿环',patrol_dot20_loss:'抵近丢失回退',preview:'场景预览'};
+const labels={offboard_switch:'切换外部控制',gate:'进入任务',arm:'解锁',prime:'控制准备',auto_land:'自动降落',descend:'下降',cleanup:'任务收尾',wait:'等待',preflight:'起飞准备',align:'对准',patrol_scan:'原地扫视',patrol_pause:'巡逻暂停',patrol_ready:'巡逻就绪',patrol_recover:'恢复巡逻',done:'结束',abort:'中止',waiting:'等待开始',patrol:'巡逻',patrol_review:'候选确认',patrol_handoff:'移交',patrol_transit:'前往航点',patrol_observe:'航点观察',patrol_return:'返回',takeoff:'起飞',land:'降落',landing:'降落',hold:'停靠',follow:'跟随',locked:'锁定',refine:'精调',track:'跟踪',approach:'抵近',manual:'手动段',commit:'穿环确认',dash:'穿环',brake:'制动',preview:'场景预览',search:'搜索',init:'初始化'};
+const label=x=>labels[x]||x;
+const preview=m.scenario==='preview';
+const phases=s=>[...new Set([s.seg,s.step].filter(Boolean).map(label))].join(' · ')||'等待任务遥测';
+function chapters(){
+  const picker=$('chapters');
+  if(preview)$('mapTitle').textContent='预设机位';
+  picker.replaceChildren(new Option(preview?'切换机位':'跳转阶段',''));
+  let prev='';
+  f.forEach((s,j)=>{
+    const phase=phases(s);
+    if(preview||phase!==prev)picker.add(new Option(clock(s.t)+'  '+(preview?'机位 '+(j+1):phase),j));
+    prev=phase;
+  });
+  picker.hidden=picker.options.length<3;
+}
+$('chapters').onchange=e=>{
+  if(e.target.value!==''){follow(false);pause();show(Number(e.target.value));e.target.value='';e.target.blur()}
+};
+function metadata(){
+const result=String(m.result??'').toLowerCase();
+$('heading').textContent=m.fixed_ring_stress?'跟随压力测试 · 固定环遮挡':(names[m.scenario]||'双目任务回放');
+document.title=$('heading').textContent+' · UAV Sim 3D';
+$('ringLegend').hidden=m.gate_visible===false;
+$('scenario').textContent=m.scenario||'UAV SIM 3D';
+const ok=['pass','passed','success','ok','true'].includes(result), failed=['fail','failed','error','false'].includes(result);
+$('latest').hidden=!streaming;
+$('result').textContent=streaming?'仿真运行中':ok?'仿真通过':failed?'仿真未通过':last===0||result==='preview'?'场景预览':(m.result||'离线回放');
+$('result').className='tag '+(ok||streaming?'':failed?'failed':'neutral');
+$('revision').textContent=['UAV_vision '+(m.revision||'—'),m.renderer].filter(Boolean).join('  ·  ');
+$('base').textContent=n(m.baseline*1000)+' mm';
+$('size').textContent=Array.isArray(m.size)?m.size.join(' × '):(m.size||'—');
+$('end').textContent=clock(f[last]?.t||0);
+$('seek').max=Math.max(last,0);
+if(!streaming)chapters();
+for(const id of ['speed','play','seek'])$(id).disabled=last<1;
+if(last<0){
+  $('prev').disabled=$('next').disabled=true;
+  $('stage').textContent='正在等待首帧';$('now').textContent=clock(0);
+}
+}
+for(const id of ['view','left','right'])$(id).onerror=()=>{$('warning').hidden=false};
+let i=0, playing=false, baseTime, baseAt, zoomKey;
+let bounds;
+function resizeMap(){
+const points=f.flatMap(x=>[x.p,x.target]);
+if(m.center&&m.gate_visible!==false)points.push(m.center);
+bounds=[0,1].map(k=>points.reduce(([lo,hi],p)=>[Math.min(lo,p[k]),Math.max(hi,p[k])],[Infinity,-Infinity]));
+}
+const yawOf=([x,y,z,w])=>Math.atan2(2*(w*z+x*y),1-2*(y*y+z*z));
+function map(){
+  if(last<0||!$('map').clientWidth)return;
+  const canvas=$('map'), c=canvas.getContext('2d'), d=devicePixelRatio||1;
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  canvas.width=w*d; canvas.height=h*d; c.scale(d,d);
+  const [[x0,x1],[y0,y1]]=bounds;
+  const factor=Math.min(Math.max(1,w-58)/Math.max(4,x1-x0),Math.max(1,h-56)/Math.max(4,y1-y0));
+  const X=x=>w/2+(x-(x0+x1)/2)*factor,Y=y=>h/2-(y-(y0+y1)/2)*factor;
+  const step=[.5,1,2,5,10,20,50,100].find(v=>v*factor>=22)||100;
+  $('gridLabel').textContent='俯视 · 每格 '+step+' m';
+  function line(points,color,width,dash=[]){
+    c.strokeStyle=color;c.lineWidth=width;c.setLineDash(dash);c.beginPath();
+    for(const [x,y] of points)c.lineTo(X(x),Y(y));c.stroke();c.setLineDash([]);
+  }
+  c.strokeStyle='#202c37';c.lineWidth=1;c.beginPath();
+  for(let x=X(0)%(factor*step);x<w;x+=factor*step){c.moveTo(x,0);c.lineTo(x,h)}
+  for(let y=Y(0)%(factor*step);y<h;y+=factor*step){c.moveTo(0,y);c.lineTo(w,y)}
+  c.stroke();
+  c.fillStyle='#8495a5';c.font='11px monospace';c.fillText('+Y ↑',10,19);c.fillText('+X →',w-38,h-9);
+  const [x,y]=m.center||f[0].target,[a,b]=m.normal||[0,1];
+  if(m.gate_visible!==false)line([[x-.6*b,y+.6*a],[x+.6*b,y-.6*a]],'#e6c38a',5);
+  const frame=f[i],p=frame.p,t=frame.target;
+  if(!preview){
+    line(f.map(v=>v.p),'#465565',1.5,[3,4]);
+    line(f.slice(0,i+1).map(v=>v.p),'#6ee7c4',2.4);
+  }
+  line([p,t],'#9eaebe',1,[4,5]);
+  c.fillStyle=frame.hidden?'#485362':'#ff746d'; c.beginPath();c.arc(X(t[0]),Y(t[1]),4,0,Math.PI*2);c.fill();
+  c.translate(X(p[0]),Y(p[1]));c.rotate(-yawOf(frame.q));
+  c.beginPath();c.moveTo(0,0);c.arc(0,0,40,-.52,.52);c.closePath();c.fillStyle='#6ee7c422';c.fill();
+  c.fillStyle='#6ee7c4';c.beginPath();c.moveTo(11,0);c.lineTo(-8,-7);c.lineTo(-4,0);c.lineTo(-8,7);c.closePath();c.fill();
+}
+function localPath(value){
+  const path=String(value||'').replaceAll('\\','/').split('/');
+  if(path[0]===''||path.includes('..'))throw Error('图像只能来自任务目录');
+  return './'+path.map(encodeURIComponent).join('/');
+}
+function paintMarks(){
+  const uv=$('mark').checked?(f[i]?.uv||[]):[];
+  for(const id of ['leftMarks','zoomMarks']){
+    const svg=$(id);svg.replaceChildren();
+    if(id==='zoomMarks'&&zoomKey!=='left')continue;
+    for(const [x,y] of uv){
+      if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+      const circle=document.createElementNS('http://www.w3.org/2000/svg','circle');
+      for(const [attr,v] of Object.entries({cx:x,cy:y,r:19,stroke:'#49ffd2','stroke-width':2.5}))circle.setAttribute(attr,v);
+      svg.appendChild(circle);
+    }
+  }
+}
+$('mark').onchange=paintMarks;
+function show(index){
+  if(last<0)return;
+  i=Math.max(0,Math.min(last,index)); const s=f[i],p=s.p,t=s.target;
+  for(const id of ['view','left','right'])$(id).src=localPath(s[id]);
+  const phase=preview?'预设机位 '+(i+1)+' / '+f.length:phases(s);
+  $('stage').textContent=phase;
+  $('number').textContent='第 '+(i+1)+' / '+f.length+' 帧';
+  $('seek').value=i;$('now').textContent=clock(s.t);
+  $('range').textContent=n(Math.hypot(p[0]-t[0],p[1]-t[1]));$('height').textContent=n(p[2]);
+  $('yaw').textContent=n(yawOf(s.q)*180/Math.PI,1);$('render').textContent=n(s.ms,1);
+  $('pos').textContent=xyz(p);$('dot').textContent=xyz(t);
+  $('visibility').textContent=n(m.diameter*100,0)+' cm · '+(s.hidden?(m.scenario.endsWith('dash')?'模拟穿纸后移除':'已隐藏'):'已放置');
+  $('visibility').style.color=s.hidden?'#ffac87':'';
+  $('prev').disabled=i===0;$('next').disabled=i===last;
+  if($('zoom').open){$('zoomImg').src=localPath(s[zoomKey]);$('zoomTitle').textContent=({view:'外部视角',left:'左目',right:'右目'})[zoomKey]+'  ·  '+clock(s.t)+'  ·  '+phase}
+  paintMarks();map();
+}
+function pause(){playing=false;$('playIcon').setAttribute('href','#start');$('play').setAttribute('aria-label','播放')}
+function anchor(){baseAt=performance.now();baseTime=f[i].t}
+function tick(){
+  if(!playing)return;
+  const t=baseTime+(performance.now()-baseAt)*Number($('speed').value)/1000;
+  let next=i;while(next<last&&f[next+1].t<=t)next++;
+  if(i!==next)show(next);
+  if(i===last)pause();else requestAnimationFrame(tick);
+}
+function follow(enabled){
+  following=streaming&&enabled;
+  $('latest').setAttribute('aria-pressed',String(following));
+  $('latest').textContent=following?'跟随最新帧':'返回最新帧';
+  if(following){pause();show(last)}
+}
+function toggle(){
+  if(last<1)return;follow(false);if(playing)return pause();
+  if(i===last)show(0);playing=true;$('playIcon').setAttribute('href','#pause');$('play').setAttribute('aria-label','暂停');anchor();tick();
+}
+function step(by){follow(false);pause();show(i+by)}
+$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);$('play').onclick=toggle;
+$('seek').oninput=e=>{follow(false);pause();show(+e.target.value)};$('speed').onchange=anchor;
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='SELECT'||e.target.type==='checkbox'||e.altKey||e.metaKey||e.ctrlKey)return;
+  if(e.code==='Space'){e.preventDefault();if(!e.repeat)toggle()}
+  if(e.code==='ArrowLeft'||e.code==='ArrowRight'){e.preventDefault();step(e.code==='ArrowRight'?1:-1)}
+});
+for(const button of document.querySelectorAll('.shot'))button.onclick=()=>{if(last<0)return;zoomKey=button.dataset.view;$('zoom').showModal();show(i)};
+$('close').onclick=()=>$('zoom').close();
+$('latest').onclick=()=>follow(!following);
+window.addEventListener('resize',map);
+metadata();
+if(last>=0){resizeMap();show(0)}
+async function poll(){
+  try{
+    const response=await fetch('meta.json',{cache:'no-store'});
+    if(!response.ok)throw Error('等待任务信息');
+    Object.assign(m,await response.json());
+    const finished=m.result!=='running';
+    const log=await fetch('frames.jsonl',{cache:'no-store'});
+    if(log.ok){
+      const lines=(await log.text()).trimEnd().split('\n');
+      if(finished)f.length=0; // Final log adds detector overlays to earlier frames.
+      for(let k=f.length;k<lines.length;k++){
+        if(!lines[k].trim())break;
+        try{f.push(JSON.parse(lines[k]))}catch(error){
+          if(finished||k<lines.length-1)throw error;
+          break; // Writer may be halfway through appending this line.
+        }
+      }
+    }else if(!finished&&log.status!==404)throw Error('等待图像记录');
+    last=f.length-1;streaming=!finished;metadata();
+    if(last>=0){resizeMap();show(following?last:i)}
+    else if(finished)$('stage').textContent='任务结束，未记录图像';
+    $('network').hidden=true;
+  }catch(error){
+    $('network').textContent='本地回放连接中断，正在重试。';$('network').hidden=false;
+  }
+  if(streaming)setTimeout(poll,500);
+}
+if(live)poll();
+</script>
+</body>
+</html>
