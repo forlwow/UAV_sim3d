@@ -6,9 +6,11 @@
 
 ## 快速开始
 
-在 Ubuntu 或 WSL 的项目根目录执行。准备 Python 3.11 或 3.12、venv、Git、curl 和 Mesa EGL，详见[完整部署说明](docs/DEPLOY.md)。
+在 Ubuntu 或 WSL 终端执行。准备 Python 3.11 或 3.12、venv、Git、curl 和 Mesa EGL，详见[完整部署说明](docs/DEPLOY.md)。
 
 ```bash
+git clone https://github.com/forlwow/UAV_sim3d.git
+cd UAV_sim3d
 ./setup.sh
 ./run studio
 ```

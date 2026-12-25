@@ -13,13 +13,13 @@
 
 ## 首次安装
 
-推荐使用 Ubuntu 24.04 或 WSL2，代码放在 Linux 文件系统。下面使用 Ubuntu 自带 Python 3.12，也可以用 Python 3.11。需先取得私有仓库读取权限并通过 GitHub CLI 登录。已配置 Git 凭据时也可以直接用 Git 克隆。
+推荐使用 Ubuntu 24.04 或 WSL2，代码放在 Linux 文件系统。下面使用 Ubuntu 自带 Python 3.12，也可以用 Python 3.11。可直接用 HTTPS 克隆公开仓库，无需登录 GitHub。
 
 ```bash
 sudo apt-get update
 sudo apt-get install -y git curl python3 python3-venv libegl1 libegl-mesa0 libgl1-mesa-dri libgl1 libglib2.0-0t64 ffmpeg
 mkdir -p ~/project && cd ~/project
-gh repo clone forlwow/UAV_sim3d
+git clone https://github.com/forlwow/UAV_sim3d.git
 cd UAV_sim3d
 PYTHON=/usr/bin/python3 ./setup.sh
 ./run studio
