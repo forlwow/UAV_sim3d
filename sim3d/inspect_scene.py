@@ -1,6 +1,7 @@
 """在本地浏览器中移动虚拟机位。无需启动仿真任务或 ROS。"""
 import base64
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
+from .network import LocalHTTP
 import json
 import math
 from pathlib import Path
@@ -17,7 +18,7 @@ def jpeg(image):
     return base64.b64encode(encoded).decode('ascii')
 
 
-def inspect(renderer, port):
+def inspect(renderer, port, host="127.0.0.1"):
     src = renderer.source
     page = Path(__file__).with_name('inspect.html').read_bytes()
 
@@ -67,8 +68,8 @@ def inspect(renderer, port):
                                        allow_nan=False).encode())
 
     # Panda3D 渲染和读回都在创建图形上下文的主线程执行。
-    with HTTPServer(('127.0.0.1',port),Handler) as server:
-        print(f'三维观察 http://127.0.0.1:{server.server_port}/  按 Ctrl+C 结束', flush=True)
+    with LocalHTTP((host,port),Handler) as server:
+        print(f'三维观察 http://{host}:{server.server_port}/  按 Ctrl+C 结束', flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

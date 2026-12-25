@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>住宅玻璃 · HDRP 光追样片</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111615;color:#e9edeb;font:15px system-ui,sans-serif}
+main{max-width:1800px;padding:20px 3%;margin:auto}header,nav,footer{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+header,footer{justify-content:space-between}h1{font-size:20px;font-weight:550;margin:0}b{color:#a2ddc9}
+nav{margin:16px 0}button{border:1px solid #394842;padding:7px 14px;color:inherit;background:#1a2322;border-radius:5px;cursor:pointer;font:inherit}
+button:hover,button[aria-pressed=true]{border-color:#94d9bc;color:#a2ddc9}figure{margin:0;overflow:auto;max-height:83vh}
+img{display:block;width:100%;height:auto;max-height:82vh;object-fit:contain}[hidden]{display:none}
+.zoom img{width:auto;max-height:none}.zoom figure{cursor:zoom-out}figure{cursor:zoom-in}
+footer,small{font-size:13px;color:#b7c6bf}footer{margin:10px 0}
+@media(max-width:760px){main{padding:12px}button{font-size:13px;padding:6px 8px}h1{font-size:17px}}
+</style><main>
+<header><h1><b>Unity HDRP</b>　住宅玻璃</h1><small>DXR 路径追踪　/　__SIZE__　/　__SPP__ 次采样</small></header>
+<nav></nav>
+<figure>__IMAGES__</figure>
+<footer><span id="info"></span><button id="full">原尺寸查看</button></footer>
+</main>
+<script>
+const q=s=>document.querySelector(s), pictures=[...document.querySelectorAll('img')];
+let index=0;
+function zoom(on){
+ q('main').classList.toggle('zoom',on);
+ q('#full').textContent=on?'适应窗口':'原尺寸查看';
+}
+function show(i){
+ index=(i+pictures.length)%pictures.length;
+ zoom(false);
+ pictures.forEach((img,k)=>img.hidden=k!==index);
+ document.querySelectorAll('nav button').forEach((b,k)=>b.setAttribute('aria-pressed',k===index));
+ q('#info').textContent=pictures[index].alt+'　 /　WebP 预览　 /　← → 切换';
+}
+pictures.forEach((img,i)=>{
+ const b=document.createElement('button');
+ b.textContent=img.alt;b.onclick=()=>show(i);q('nav').append(b);
+});
+q('#full').onclick=()=>zoom(!q('main').classList.contains('zoom'));
+q('figure').onclick=e=>{
+ const img=pictures[index],rect=img.getBoundingClientRect();
+ const x=(e.clientX-rect.left)/rect.width,y=(e.clientY-rect.top)/rect.height;
+ q('#full').click();
+ const f=q('figure');f.scrollTo(x*img.clientWidth-f.clientWidth/2,y*img.clientHeight-f.clientHeight/2);
+};
+document.addEventListener('keydown',e=>{
+ if(e.key==='ArrowLeft')show(index-1);
+ if(e.key==='ArrowRight')show(index+1);
+ if(e.key==='Escape')zoom(false);
+});
+show(0);
+</script></html>

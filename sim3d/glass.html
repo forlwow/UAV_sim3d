@@ -1,0 +1,157 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>玻璃楼 · 双目观察台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a1118;color:#eff5fc;font:14px/1.55 system-ui,sans-serif;--muted:#9eb2c4;--line:#293b49;--accent:#69e6c5;color-scheme:dark}
+main{max-width:1520px;margin:auto;padding:0 3vw 24px}header,.row,nav,label,.group{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.row,label{justify-content:space-between}header{padding:18px 0}h1{font-size:19px;margin:0}h1 b,output,.green{color:var(--accent)}h2{font-size:15px;margin:0}a{color:#a1d3ff;text-decoration:none}
+article{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px}section,aside{background:#111c27;border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}aside{padding:18px}button,select{background:#192938;padding:7px 12px;border:1px solid #354956;color:#e1ebf6;font:inherit;border-radius:7px;cursor:pointer}button:hover,button.on{border-color:var(--accent);color:var(--accent);background:#153336}button:disabled{opacity:.55;cursor:wait}
+figure{position:relative;aspect-ratio:16/9;margin:14px 0 10px;background:#080f16;border-radius:7px;overflow:hidden}img,svg{height:100%;width:100%;position:absolute;inset:0}svg{pointer-events:none}svg polygon.hit{pointer-events:all;cursor:pointer}svg text{font-size:15px;font-weight:600;paint-order:stroke;stroke:#0c1823;stroke-width:4px}
+#message{font-size:13px;color:#ffc98c}#message:empty{display:none}.muted,p,small{color:var(--muted)}p{font-size:13px;margin:9px 0 0}hr{border:none;border-top:1px solid var(--line);margin:16px 0}input{accent-color:var(--accent)}input[type=range]{margin:4px 0 8px;width:100%;height:16px;cursor:pointer}input[type=checkbox]{margin:0}.control{margin-top:12px}output,strong{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}.group label{gap:6px}nav{gap:6px}nav button{padding:5px 10px;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:16px 0}.stats span{color:var(--muted);font-size:13px}.stats strong{display:block;font-size:20px;color:#eff5fc;line-height:1.7}#detail{background:#0b151f;padding:10px 12px;border-radius:6px;min-height:43px}
+#save{color:#07231d;background:var(--accent);font-weight:600;border-color:transparent}#presets{margin:0 0 15px}#presets button{flex:auto}#count{font-size:13px}
+@media(max-width:950px){article{grid-template-columns:1fr}aside{order:2}.control{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}}
+@media(max-width:600px){main{padding:0 10px 16px}section,aside{padding:11px}header{padding:12px 0}.stats{grid-template-columns:1fr 1fr;gap:4px}h1{font-size:16px}.control{display:block}.group{gap:12px}.stats strong{font-size:17px}}
+</style></head><body>
+<main><header><div class="group"><h1><b>VB09</b>　玻璃楼 · 双目观察台</h1><small>离线仿真　仅观测</small></div><a href="/">返回三维工作台 ↗</a></header>
+<article><section>
+<div class="row" style="margin-bottom:14px">
+<label>观察位置<select id="windowType">
+<option value="block">住宅立面</option><option value="balcony">阳台内退窗</option><option value="small">独立窄窗</option><option value="open">外开窗 · 37°</option><option value="grid">组合窗和上亮</option><option value="corner">转角连窗</option><option value="lobby">一层玻璃门</option><option value="office">办公楼幕墙</option></select></label>
+<label>日间光照<select id="sun"><option value="soft">柔和日光</option><option value="cloud">阴天漫射</option><option value="east" selected>上午左斜光</option><option value="noon">正午高光</option><option value="west">午后右斜光</option></select></label>
+</div>
+<div class="row"><nav id="views"><button class="on">左目</button><button>右目</button><button>楼体全景</button></nav><span id="state" class="green" role="status">正在创建三维场景…</span></div>
+<figure><img id="photo" alt="三维幕墙相机画面"><svg id="overlay" viewBox="0 0 960 540"></svg></figure>
+<div class="row"><div class="group" id="layers"><label><input type="checkbox" id="hits" checked>候选窗框</label><label><input type="checkbox" id="truth" checked>真值虚线</label></div><span id="count" class="muted"></span></div>
+<p id="message" role="alert"></p>
+<div class="stats"><span>匹配 / 完整窗框<strong id="matched">—</strong></span><span>外框真值垂距<strong id="ref">—</strong></span><span>双目估计<strong id="estimate">—</strong></span><span>垂距偏差<strong id="error">—</strong></span></div>
+<div id="detail">点击左目候选框查看角点和测距结果</div>
+<p id="cue" class="green"></p>
+<p>点击左目实线查看候选，点击白色虚线查看对应窗格的真值。完整框要求四角在画内并留边 7 px。轮廓和视差仅提供材质线索。</p>
+<hr><div class="row"><div><h2>导出同步双目</h2><p>20 对无标记 PNG · 10 Hz · 含标定、位姿和独立真值</p></div><button id="save" disabled>下载测试包 ↓</button></div>
+<p __SAMPLES__><a href="/glass/daylight.zip" download>下载住宅日间对照包 ↓</a>　6 种窗型 × 5 档光照 × 透光度 10%、50%、90%，共 90 对双目图像。</p>
+</section>
+<aside><nav id="presets"><button>近距正视</button><button>斜视</button><button>远距</button><button>强反光</button></nav>
+<div class="row"><h2>相机位置</h2><small>以左目光心为准</small></div><div id="camera" class="control"></div>
+<hr><div class="row"><h2>立面材质</h2><select id="opaque" aria-label="立面材质"><option value="0">反射玻璃</option><option value="1">不透明板对照</option></select></div><div id="material" class="control"></div>
+<p>W / S 调距离　A / D 横移<br>R / F 升降　Q / E 偏航</p>
+<p>住宅尺寸按照片估算。每个窗格沿自身法向测距，玻璃比黑色框面内退 3.25 cm。透光度调节未反射光中透过的比例，0% 仍保留倒影。</p>
+</aside></article></main>
+<script>
+const $=id=>document.getElementById(id);
+const positions=__VIEWS__;
+const def=[['d','距窗面',1.5,18,.1,5.5,' m'],['angle','观察角',-55,55,1,0,'°'],['shift','横向位置',-8,8,.05,0,' m'],['z','相机高度',.5,26,.05,5.2,' m'],['yaw','偏航',-35,35,1,0,'°'],['transmit','透光度',0,100,1,60,'%'],['reflect','反射强度',0,95,1,50,'%'],['spin','倒影方向',-180,180,1,0,'°'],['light','窗面亮度',30,240,5,130,'%']];
+for(const [i,[key,name,min,max,step,v]] of def.entries()){
+ const group=document.createElement('div');
+ group.innerHTML='<label for="'+key+'">'+name+'<output id="'+key+'Val"></output></label><input type="range" id="'+key+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'">';
+ $(i<5?'camera':'material').append(group)
+}
+let data,view=0,selected=0,pane=null,waiting=false,dirty=false,saving=false;
+function params(){
+ const p={opaque:+$('opaque').value,building:$('windowType').value==='office'?'office':'home',sun:$('sun').value};
+ for(const [key,,,,,,unit] of def){p[key]=+$(key).value;$(key+'Val').textContent=$(key).value+unit}
+ $('transmit').disabled=$('spin').disabled=$('reflect').disabled=!!p.opaque;
+ return p
+}
+function focusView(){
+ const name=$('windowType').value,office=name==='office';
+ $('d').min=office?1.5:2;
+ $('dVal').parentElement.firstChild.textContent=office?'距窗面':'距主墙';
+ for(const [key,,,,,value] of def.slice(0,5))$(key).value=positions[name][key]??value;
+ update()
+}
+function preset(i){
+ const config=[{d:5.5,angle:0,yaw:0},{d:5.5,angle:30,yaw:0},{d:12,angle:0,yaw:0},{opaque:0,reflect:90,spin:60,light:190}][i];
+ for(const [key,value] of Object.entries(config))$(key).value=value;
+ update()
+}
+for(const id of ['windowType','sun','opaque'])$(id).onchange=()=>{
+ $(id).blur();if(id==='windowType')focusView();else update()
+};
+[...$('presets').children].forEach((b,i)=>b.onclick=()=>preset(i));
+[...$('views').children].forEach((b,i)=>b.onclick=()=>{view=i;display()});
+function shape(q,color,idx=null,target=null){
+ const p=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+ p.setAttribute('points',q.map(x=>x.join(',')).join(' '));p.setAttribute('stroke',color);
+ const active=target?target===pane:idx===selected;
+ p.setAttribute('stroke-width',active?3:1.8);p.setAttribute('fill',active?color+'1c':'none');
+ p.classList.add('hit');
+ if(target){
+  p.setAttribute('stroke-dasharray','7 5');
+  p.onclick=()=>{pane=target;selected=data.items.findIndex(x=>x.id===pane.id);display()};
+ }else{
+  p.onclick=()=>{selected=idx;pane=null;display()};
+  const t=document.createElementNS(p.namespaceURI,'text');t.textContent=idx+1;
+  t.setAttribute('x',q[0][0]+6);t.setAttribute('y',q[0][1]+19);t.setAttribute('fill',color);$('overlay').append(t)
+ }
+ $('overlay').append(p)
+}
+function display(){
+ [...$('views').children].forEach((b,i)=>b.classList.toggle('on',view===i));
+ if(!data)return;
+ const key='data:image/jpeg;base64,'+data.images[view];
+ if($('photo').getAttribute('src')!==key)$('photo').src=key;
+ $('overlay').replaceChildren();$('layers').style.visibility=view?'hidden':'visible';
+ if(!view){
+  if($('truth').checked)for(const x of data.truth)shape(x.polygon,pane===x?'#82cbff':'#eef6ff',null,x);
+  if($('hits').checked)data.items.forEach((x,i)=>shape(x.polygon,i===selected?'#62ffcf':'#ffc36e',i));
+ }
+ $('count').textContent=data.items.length+' 个候选 · '+data.items.filter(x=>x.distance!=null).length+' 个可测距';
+ $('matched').textContent=data.matched+' / '+data.truth.length;
+ const x=data.items[selected],ref=pane?.reference_m??x?.reference_m??data.reference_m;
+ const diff=x?.distance==null||ref==null?null:100*(x.distance-ref);
+ $('ref').textContent=ref==null?'—':ref.toFixed(3)+' m';
+ $('estimate').textContent=x?.distance==null?'—':x.distance.toFixed(3)+' m';
+ $('error').textContent=diff==null?'—':(diff>0?'+':'')+diff.toFixed(1)+' cm';
+ const why={few_matches:'角点匹配不足',disparity_conflict:'视差冲突',non_rectangular:'四角几何不符',clipped:'窗框出画',bad_quad:'四角无效'};
+ $('detail').textContent=x?['左目候选 '+(selected+1),x.id||'未匹配真值',x.matches?x.matches+' 角通过双目复核':why[x.stage]||x.stage,x.id?'四角平均误差 '+x.corner_px.toFixed(2)+' px':''].filter(Boolean).join('　·　'):data.truth.length?'有完整投影，轮廓基线未找到候选。':'没有完整窗框，请增大距离或调整朝向。';
+ const target=pane||data.truth.find(t=>t.id===x?.id);
+ if(target){
+  if(!x)$('detail').textContent=target.id+'　·　未匹配到候选';
+  $('detail').textContent+='　·　'+(data.params.opaque?'板面':'玻璃面')+'垂距 '+target.glass_m.toFixed(3)+' m'
+ }
+ const cue=x?.cue;
+ const tips={behind:'有倒影或透射线索',surface:'纹理主要贴近框面',mixed:'视差混合',few:'窗内纹理不足',no_plane:'缺少可靠框面'};
+ $('cue').textContent=cue?'材质线索　'+tips[cue.kind]+(cue.further==null?'':'　·　'+cue.further+' / '+cue.n+' 个纹理点落在框面之后'):'';
+ $('message').textContent=data.params.opaque?'对照场景使用不透明板。仍然检出的框说明轮廓算法不能单独判断材质。':'';
+}
+async function request(route,p){
+ const r=await fetch('/glass/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
+ if(!r.ok)throw Error((await r.json()).error||'渲染失败');
+ return r
+}
+async function update(){
+ const p=params();
+ $('save').disabled=true;
+ if(waiting){dirty=true;return}
+ waiting=true;$('state').textContent=data?'正在更新…':'正在创建三维场景…';
+ try{
+  const next=await (await request('render',p)).json();
+  if(dirty)return;
+  data=next;pane=null;
+  const dist=x=>Math.hypot(...[0,1].map(k=>x.polygon.reduce((s,a)=>s+a[k],0)/4-[480,270][k]));
+  selected=data.items.reduce((best,x,i)=>dist(x)<dist(data.items[best])?i:best,0);
+  if(data.truth.length&&$('truth').checked){
+   pane=data.truth.slice().sort((a,b)=>dist(a)-dist(b))[0];
+   selected=data.items.findIndex(x=>x.id===pane.id)
+  }
+  display();$('state').textContent='单帧观测 · 960 × 540';$('save').disabled=saving;
+ }catch(e){$('state').textContent='更新失败';$('message').textContent=e.message}
+ finally{waiting=false;if(dirty){dirty=false;update()}}
+}
+$('save').onclick=async()=>{
+ const b=$('save');b.disabled=saving=true;b.textContent='正在生成…';
+ try{
+  const blob=await (await request('clip',data.params)).blob();
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='glass-stereo.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ }catch(e){$('message').textContent=e.message}
+ finally{saving=false;b.disabled=waiting;b.textContent='下载测试包 ↓'}
+};
+$('hits').onchange=$('truth').onchange=display;
+document.querySelector('aside').oninput=e=>{if(e.target.type==='range')update()};
+document.onkeydown=e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='SELECT')return;
+ const k={w:['d',-1],s:['d',1],a:['shift',1],d:['shift',-1],q:['yaw',1],e:['yaw',-1],r:['z',1],f:['z',-1]}[e.key.toLowerCase()];
+ if(k){e.preventDefault();$(k[0]).stepUp(k[1]);update()}
+};
+focusView();
+</script></body></html>

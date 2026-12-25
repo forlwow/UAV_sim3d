@@ -58,12 +58,12 @@ def _timing(ms):
             zip(("p50", "p95", "max"), np.percentile(ms, [50, 95, 100]))}
 
 
-def _scene_class(src, client, report, telemetry, detections, dash=False):
+def _scene_class(src, client, report, telemetry, detections, dash=False, session=None):
     class RenderedScene(src.Scene):
         def __init__(self, *args, **kwargs):
             super().__init__(*args, **kwargs)
             self.incoming = Queue(maxsize=1)
-            self.arrivals = Queue(maxsize=8)
+            self.arrivals = Queue(maxsize=64 if session else 8)
             self.delays = []
             self.render_times = []
             self.captures = 0
@@ -116,23 +116,28 @@ def _scene_class(src, client, report, telemetry, detections, dash=False):
             print(self.failure, file=sys.stderr, flush=True)
             src.rospy.signal_shutdown("3D 仿真异常")
 
+        def next_pair(self, timeout):
+            index, shot = self.incoming.get(timeout=timeout)
+            begin = time.perf_counter()
+            eyes = client.capture(*shot)
+            ms = (time.perf_counter() - begin) * 1000.
+            if any(img.dtype != np.uint8 or img.shape != (*self.rig.size[::-1], 3) for img in eyes):
+                raise ValueError("渲染必须返回两张与标定一致的 BGR uint8 图像")
+            return index, shot, ms, eyes
+
         def process(self):
-            # 交付线程等待时间戳，成像线程可以在前一帧返回前开始下一帧。
             worker = threading.Thread(target=self._publish, name="vision-delay", daemon=True)
             worker.start()
             try:
+                if session:
+                    session.ground(self)
+                    return
                 while not src.rospy.is_shutdown():
                     try:
-                        index, shot = self.incoming.get(timeout=.05)
+                        index, shot, render_ms, eyes = self.next_pair(.05)
                     except Empty:
                         continue
-                    begin = time.perf_counter()
-                    left, right = client.capture(*shot)
-                    render_ms = (time.perf_counter() - begin) * 1000.
-                    if any(img.dtype != np.uint8 or img.shape != (*self.rig.size[::-1], 3)
-                           for img in (left, right)):
-                        raise ValueError("渲染必须返回两张与标定一致的 BGR uint8 图像")
-                    packet = src.frame_to_msg(self.det.process(left, right, shot[-1]))
+                    packet = src.frame_to_msg(self.det.process(*eyes, shot[-1]))
                     self.arrivals.put((index, shot, packet, render_ms), timeout=.75)
             except Exception:
                 self._fault()
@@ -150,7 +155,9 @@ def _scene_class(src, client, report, telemetry, detections, dash=False):
                         continue
                     _, position, quat, target, hidden, stamp = shot
                     fr = src.frame_from_msg(packet)
-                    time.sleep(max(0., stamp + DELAY - time.time()))
+                    due = stamp + (session.latency() if session else DELAY)
+                    while not src.rospy.is_shutdown() and due > time.time():
+                        time.sleep(min(.05, max(0., due - time.time())))
                     if src.rospy.is_shutdown():
                         return
                     # 定位器只读位姿缓冲区和检测结果，不传入渲染器的真值。
@@ -163,6 +170,8 @@ def _scene_class(src, client, report, telemetry, detections, dash=False):
                     state = self.out.emit(fr, stamp, why, delay, extra=extra)
                     if state.get("published") and state["sel"]["state"] == "bound":
                         self.bound.append((state["trk_id"], state["target"], state.get("D_trk")))
+                    if session:
+                        session.state = state
                     self.last_stamp = stamp
                     self.delays.append(delay)
                     self.render_times.append(render_ms)
@@ -178,7 +187,10 @@ def _scene_class(src, client, report, telemetry, detections, dash=False):
         def operator(self, data, veh):
             try:
                 self.vehicle = veh
-                super().operator(data, veh)
+                if session:
+                    session.operator(self, data, veh)
+                else:
+                    super().operator(data, veh)
                 gate = data.get("gate") or {}
                 for values, value in ((self.segments, gate.get("seg")),
                                       (self.steps, (gate.get("track") or {}).get("step"))):
@@ -235,7 +247,7 @@ def run(repo, output, scenario, client_factory):
     repo, output = Path(repo).resolve(), Path(output).resolve()
     if repo == output or repo in output.parents:
         raise ValueError("运行目录必须位于 UAV_vision 之外")
-    if scenario not in SCENARIOS:
+    if scenario not in (*SCENARIOS, "interactive"):
         raise ValueError(scenario)
     src = load_fixture(repo)
     output.mkdir(parents=True, exist_ok=True)
@@ -256,18 +268,43 @@ def run(repo, output, scenario, client_factory):
         client = client_factory(output)
         started = time.monotonic()
         try:
+            session = None
+            if scenario == "interactive":
+                from .interactive import Interactive
+                session = Interactive(src, output)
+                result.update(delay_ms=session.s['delay'], scene_settings=session.s)
             src.Scene = _scene_class(src, client, report, telemetry, detections,
-                                     dash=scenario in ("patrol_dot20_dash", "patrol_dot20_side_dash"))
-            ctx = runpy.run_path(str(script), run_name="__main__")
+                                     dash=session is not None or scenario in ("patrol_dot20_dash", "patrol_dot20_side_dash"),
+                                     session=session)
+            ctx = runpy.run_path(str(script), run_name="__main__", init_globals={"offline_session": session})
             scene = report["scene"]
-            if not scene.verified or scene.failure or ctx.get("rc") != 0 or not scene.delays:
-                raise RuntimeError(scene.failure or "未完成原场景验收")
-            result["passed"] = True
+            if session and (output/'stop.request').exists() and not scene.failure:
+                result.update(completed=False, phase="stopped", error="操作员终止仿真")
+                print("操作员终止仿真，保留最后遥测，不计为完成降落。", flush=True)
+                return 1
+            if session and ctx.get("rc") == 1 and not scene.failure and session.tel.get("phase") == "preflight_failed":
+                reason = "起飞前检查未通过"
+                for path in Path(temp).glob("*/uav_logs/*/height_control.jsonl"):
+                    with path.open(encoding="utf-8") as log:
+                        first = json.loads(log.readline() or "{}")
+                    if first.get("event") == "preflight_failed":
+                        reason = first.get("reason") or reason
+                result.update(completed=False, phase="preflight_failed", error=reason)
+                print("仿真预检拒绝：", reason, "日志目录", output / "uav_logs", flush=True)
+                return 1
+            if not (session.finished if session else scene.verified) or scene.failure or ctx.get("rc") != 0 or not scene.delays:
+                raise RuntimeError(scene.failure or ("交互会话未正常结束" if session else "未完成原场景验收"))
+            if session:
+                result.update(passed=None, completed=True)
+            else:
+                result["passed"] = True
         except BaseException:
             result["error"] = traceback.format_exc()
             raise
         finally:
             src.rospy.signal_shutdown("3D 仿真结束")
+            if session:
+                os.close(session.reader)
             result["duration_s"] = round(time.monotonic() - started, 3)
             if "scene" in report:
                 result.update(report["scene"].stats())
@@ -283,11 +320,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--scenario", choices=SCENARIOS, required=True)
+    parser.add_argument("--scenario", choices=(*SCENARIOS, "interactive"), required=True)
     args = parser.parse_args()
     from .transport import Client
-    run(args.repo, args.output, args.scenario, Client)
+    return run(args.repo, args.output, args.scenario, Client)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

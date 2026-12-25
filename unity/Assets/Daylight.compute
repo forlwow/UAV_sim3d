@@ -1,0 +1,258 @@
+// Offline preview in linear radiance. Metre units, local box axes also define glass UV.
+#pragma kernel Draw
+#pragma target 5.0
+struct Solid {
+    float3 pos; float kind;
+    float3 h; float finish;
+    float3 right; float id;
+    float3 up; float shape;
+    float3 forward; float pad;
+    float3 tint; float spare;
+};
+struct Branch {float3 lo;int next; float3 hi;int leaf;};
+struct Hit {float t;float3 normal;int id;float3 local;};
+StructuredBuffer<Solid> Shapes;
+StructuredBuffer<Branch> Nodes;
+Texture2D<float4> Street,Inside;
+SamplerState samplerStreet,samplerInside;
+RWTexture2D<float4> Result;
+float3 Eye,Aim,Sun;
+float4 Lens,Climate;
+int Count,SampleIndex,Samples,Calibrated;
+
+uint mixbits(uint i){
+    i ^= i>>16; i*=0x7feb352du; i^=i>>15; i*=0x846ca68bu; return i^(i>>16);
+}
+float rand(inout uint seed){seed=mixbits(seed+713u);return (seed>>8)*5.96046448e-8;}
+float hash(float2 p){
+    float3 q=frac(p.xyx*.1031);
+    q+=dot(q,q.yzx+33.33);
+    return frac((q.x+q.y)*q.z);
+}
+float noise(float2 p){
+    float2 i=floor(p),f=frac(p); f=f*f*(3-2*f);
+    return lerp(lerp(hash(i),hash(i+float2(1,0)),f.x),lerp(hash(i+float2(0,1)),hash(i+1),f.x),f.y);
+}
+float3 unitRandom(inout uint seed){
+    float z=rand(seed)*2-1, a=6.2831853*rand(seed);
+    return float3(sqrt(1-z*z)*float2(cos(a),sin(a)),z);
+}
+float max3(float3 v){return max(max(v.x,v.y),v.z);}
+float min3(float3 v){return min(min(v.x,v.y),v.z);}
+float3 invdir(float3 d){return (step(0,d)*2-1)/max(abs(d),.0000001);}
+float3 localVec(Solid s,float3 p){return float3(dot(s.right,p),dot(s.up,p),dot(s.forward,p));}
+bool solidHit(Solid s,float3 o,float3 d,inout Hit hit){
+    float3 ro=localVec(s,o-s.pos),rd=localVec(s,d);
+    float3 normal=0;
+    float t;
+    if(s.shape>.5){
+        float3 a=ro/s.h,b=rd/s.h;
+        if(s.shape>1.5){a.y=0;b.y=0;}
+        float k=dot(b,b),mid=-dot(a,b)/max(k,1e-10);
+        float3 closest=a+b*mid;
+        float det=(1-dot(closest,closest))/max(k,1e-10);
+        if(det<=0)return false;
+        t=mid-sqrt(det);
+        if(t<.0003||t>=hit.t||abs(ro.y+rd.y*t)>s.h.y)return false;
+        normal=normalize((a+b*t)/s.h);
+    }else{
+        float3 inv=invdir(rd);
+        float3 a=-ro*inv,h=abs(inv)*s.h;
+        float3 nearv=a-h;
+        t=max3(nearv);
+        if(t<.0003||t>=hit.t||t>min3(a+h))return false;
+        normal=-sign(rd)*step(t,nearv);
+    }
+    if(s.kind==7){
+        float3 at=o+d*t;
+        float2 leafuv=at.xy+at.z*float2(.72,.63);
+        float mottled=.45*noise(leafuv*12.2)+.55*noise(leafuv*39.6);
+        float edge=1-abs(dot(normal,rd));
+        float envelope=noise(at.xy*3.95+at.z*3.42);
+        if(mottled<.285+.29*edge+.35*(envelope-.5))return false;
+    }
+    hit.normal=normalize(s.right*normal.x+s.up*normal.y+s.forward*normal.z);
+    hit.t=t;hit.local=ro+t*rd;
+    return true;
+}
+// Flattened bounding volume tree. A miss skips an entire subtree.
+Hit trace(float3 o,float3 d,float limit,bool occlusion){
+    Hit hit=(Hit)0;
+    hit.t=limit;hit.id=-1;
+    float3 inv=invdir(d);
+    int i=0;
+    [loop]while(i<Count){
+        Branch n=Nodes[i];
+        float3 a=(n.lo-o)*inv,b=(n.hi-o)*inv;
+        if(max(0,max3(min(a,b)))>min(hit.t,min3(max(a,b)))){i=n.next;continue;}
+        i++;
+        if(n.leaf>=0){
+            Solid s=Shapes[n.leaf];
+            if(occlusion&&s.kind==2)continue;
+            if(solidHit(s,o,d,hit)){
+                hit.id=n.leaf;
+                if(occlusion)break;
+            }
+        }
+    }
+    return hit;
+}
+float2 latlong(float3 d,float spin){
+    d=normalize(d);
+    return float2(frac(atan2(d.x,-d.z)*.15915494+spin),.5-asin(clamp(d.y,-1,1))*.31830989);
+}
+float3 outside(float3 p,float3 d){
+    float3 v=d+p/55.0;
+    v.y-=.076;
+    float3 env=Street.SampleLevel(samplerStreet,latlong(v,Lens.w),.45).rgb;
+    if(d.z>.15){
+        float3 skyDir=float3(d.x,d.y+.105,d.z);
+        env=Street.SampleLevel(samplerStreet,latlong(skyDir,.258),.72).rgb;
+    }
+    float mist=Climate.z;
+    return lerp(env,min(env,1)*.7+float3(.26,.32,.41)*saturate(v.y*4+.76),mist*.87);
+}
+float3 surface(Solid s,float3 p,Hit hit,float3 ray,inout uint seed){
+    float3 n=hit.normal;
+    float2 uv=float2(p.x+p.z,p.y);
+    if(abs(n.y)>.55)uv=p.xz;
+    float3 c=s.tint;
+    if(s.kind==0){
+        float a=noise(uv*1.4),b=noise(uv*14),grain=noise(uv*295);
+        float stains=noise(float2(uv.x*16,uv.y*1.2))*.63+noise(float2(uv.x*52,uv.y*.93))*.37;
+        float rise=frac((p.y+.003)/3.35)*3.35;
+        float marks=exp(-abs(rise-.91)*4)+.6*exp(-abs(rise-3.27)*6);
+        float streak=pow(saturate(stains*1.19),4);
+        float mottling=noise(uv*3.2)*noise(uv*11);
+        c*=.952+.13*(a-.5)+.079*(b-.5)+.23*(grain-.5)-marks*(.14+.26*streak);
+        c*=1-.075*mottling-.19*streak*saturate((1.15-rise)*2);
+        c*=1-.039*step(.987,frac(uv.y*3.45))-.025*step(.991,frac(uv.x*1.74));
+    }
+    if(s.kind==3){
+        float vein=1-smoothstep(0,.13,abs(hit.local.x/s.h.x));
+        c*=s.finish*(.8+.29*vein+.32*noise(hit.local.xz*58));
+    }
+    if(s.kind==7){
+        float2 canopy=p.xy+p.z*float2(.72,.63);
+        float2 cell=floor(canopy*43);
+        float variation=hash(cell);
+        c*=s.finish*(.44+.97*variation)*(.33+1.07*noise(canopy*12.2));
+        n=normalize(n+.72*(float3(variation,hash(cell+35),hash(cell+7))*2-1));
+    }
+    if(s.kind==4){
+        float2 q=hit.local.xy;
+        float radius=length(q);
+        float blades=sin(atan2(q.y,q.x)*6+radius*7);
+        c=radius>.239?float3(.75,.74,.71):lerp(float3(.018,.021,.023),float3(.28,.3,.29),
+            saturate(.21*blades+.72*step(.71,frac(radius*69))+.6*step(.97,cos(atan2(q.y,q.x)*13))));
+        if(radius<.052)c=.31;
+    }
+    if(s.kind==6){
+        c*=.65+.48*noise(uv*2)+.34*noise(uv*128)+.28*noise(uv*36);
+    }
+    if(s.kind==5){
+        float2 pos=uv*float2(1.55,3.1);
+        pos.x+=.5*floor(pos.y);
+        float seam=min(frac(pos.x),frac(pos.y));
+        c*=.92+.19*hash(floor(pos))+.16*(noise(uv*96)-.5)-.28*(1-smoothstep(.0,.018,seam));
+    }
+    float3 sun=normalize(Sun+.009*unitRandom(seed));
+    float ndl=dot(sun,n);
+    float direct=(s.kind==3||s.kind==7)?.24+abs(ndl)*.85:saturate(ndl);
+    float3 o=p+n*.001;
+    if(direct>0&&trace(o,sun,36,true).id>=0)direct=0;
+    float3 dir=normalize(n+unitRandom(seed));
+    Hit ao=trace(o,dir,3.4,false);
+    float occ=ao.id<0?1:.16+.84*smoothstep(0,3.4,ao.t);
+    float3 lightColor=lerp(float3(1.06,1,.92),float3(1.31,.91,.58),Climate.w);
+    float3 sky=lerp(float3(.35,.36,.38),float3(.34,.45,.64),saturate(n.y*.5+.5));
+    sky*=lerp(.63,1.41,Climate.z)*(.84+.24*n.y);
+    float3 lit=sky*occ+lightColor*direct*1.46*(1-Climate.z);
+    float3 value=c*lit;
+    if(s.kind==1){
+        float fres=pow(1-saturate(dot(-ray,n)),4);
+        float spec=pow(saturate(dot(reflect(ray,n),sun)),80);
+        value+=occ*(.035+.18*fres)*sky+.34*spec*direct;
+    }
+    return value;
+}
+float3 glassLight(Solid s,float3 p,Hit hit,float3 ray,inout uint seed){
+    float2 uv=hit.local.xy/(s.h.xy*2)+.5;
+    float2 q=hit.local.xy;
+    float id=s.id;
+    float randPane=hash(float2(id,1.7));
+    float2 warp=(uv-.5)*(.018+.022*randPane);
+    warp+=.006*float2(sin(p.x*6+p.y),sin(p.y*4.3+p.z));
+    warp+=.00075*unitRandom(seed).xy;
+    float3 normal=normalize(hit.normal+warp.x*s.right+warp.y*s.up);
+    float3 r=reflect(ray,normal);
+    float3 o=p+hit.normal*.002;
+    Hit bounce=trace(o,r,44,false);
+    float3 refl=0;
+    if(bounce.id<0) {
+        refl=outside(p,r);
+        refl=lerp(refl,outside(p,r+float3(.003,-.002,0)),.14);
+    }else{
+        Solid other=Shapes[bounce.id];
+        if(other.kind==2)refl=outside(p,reflect(r,bounce.normal))*.36;
+        else refl=surface(other,o+bounce.t*r,bounce,r,seed);
+    }
+    float glint=pow(saturate(dot(r,Sun)),990);
+    refl+=float3(7,6,4)*glint*(1-Climate.z);
+    float cosine=saturate(-dot(normal,ray));
+    float fresnel=lerp(.21+.085*randPane,1,pow(1-cosine,5));
+    float3 v=localVec(s,ray);
+    float2 slope=v.xy/max(.09,abs(v.z));
+    float2 roomUV=float2(p.x+p.z-1.34,p.y-1.85);
+    roomUV-=floor(roomUV/float2(3.62,3.35)+.5)*float2(3.62,3.35);
+    float3 room=Inside.SampleLevel(samplerInside,latlong(float3(roomUV+slope*4.7,-4.7),.37+.47*s.finish),1).rgb;
+    room=min(room,1.64)*float3(.98,.89,.73)*(.064+.28*s.finish);
+    if(s.finish<.25) room*=.7;
+    float2 cloth=(q+slope*.23)/(s.h.xy*2)+.5;
+    float clothWidth=.12+.83*frac(s.finish*13.1+.19*randPane);
+    if(s.finish<.37 && cloth.y>1-clothWidth && abs(s.forward.x)<.5){
+        float slat=frac((p.y+.23*slope.y)*31.2);
+        room=lerp(room,float3(.31,.30,.27)*(.43+.59*slat),.94*smoothstep(.02,.1,slat));
+    }
+    if(s.finish>.52 && (cloth.x<clothWidth*.56||cloth.x>1-clothWidth*.41)){
+        float fold=cos((q.x+slope.x*.23)*57+.34*sin(q.y*5)+randPane);
+        float3 fabric=lerp(float3(.38,.33,.27),float3(.23,.24,.27),randPane);
+        room=lerp(room,fabric*(.55+.27*fold+.1*noise(q*37)),.9);
+    }
+    float2 edge=min(uv,1-uv);
+    float dust=pow(noise(q*135+id),5)*.14+noise(q*8+id)*.018;
+    dust+=(1-smoothstep(.001,.052,min(edge.x,edge.y)))*.095;
+    float3 color=refl*fresnel*float3(.49,.75,.96)+room*(1-fresnel)*Climate.y*float3(.69,.88,.92);
+    color+=dust*float3(.245,.24,.22);
+    return color*(.73+.27*smoothstep(.0,.027,min(edge.x,edge.y)))+.003;
+}
+float3 film(float3 x){
+    float3 t=x*(2.31*x+.036)/(x*(2.38*x+.59)+.155);
+    return pow(saturate(t),1/2.2);
+}
+[numthreads(8,8,1)]
+void Draw(uint3 pixel:SV_DispatchThreadID){
+    if(any(pixel.xy>=uint2(Lens.xy)))return;
+    uint seed=mixbits(pixel.x+pixel.y*(uint)Lens.x+(uint)SampleIndex*2166136261u);
+    float2 off=float2(rand(seed),rand(seed));
+    float2 principal=Lens.xy*.5;
+    if(Calibrated!=0)principal=float2(449.5506325+.5,540.-258.5774918-.5);
+    float2 uv=(float2(pixel.xy)+off-principal)/Lens.x;
+    float3 front=normalize(Aim-Eye),right=normalize(cross(float3(0,1,0),front)),up=cross(front,right);
+    float3 d=normalize(front*Lens.z+uv.x*right+uv.y*up);
+    Hit hit=trace(Eye,d,150,false);
+    float3 rgb;
+    if(hit.id<0) rgb=outside(Eye,d);
+    else{
+        Solid s=Shapes[hit.id];float3 p=Eye+d*hit.t;
+        if(s.kind==2)rgb=glassLight(s,p,hit,d,seed);
+        else rgb=surface(s,p,hit,d,seed);
+        rgb=lerp(rgb,float3(.62,.71,.82),1-exp(-.0016*hit.t));
+    }
+    if(SampleIndex>0)rgb+=Result[pixel.xy].rgb;
+    if(SampleIndex+1==Samples){
+        rgb=film(rgb/Samples*Climate.x*1.18*(1-.42*dot(uv,uv)));
+        rgb+=(rand(seed)-.5)*.014;
+    }
+    Result[pixel.xy]=float4(rgb,1);
+}

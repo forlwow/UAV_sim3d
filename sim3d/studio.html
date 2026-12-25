@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VB09 · 三维仿真工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1118;color:#ebf1f7;font:14px/1.6 system-ui,sans-serif;--a:#61e0bd;--edge:#293745}header,nav,.row,summary,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:13px 3vw;background:#101a25;border-bottom:1px solid var(--edge);justify-content:space-between}h1{font-size:18px;margin:0}h1 b,output,.a{color:var(--a)}small,p,label,summary{color:#a1b4c7}button,a,input,select{font:inherit;color:inherit;border:1px solid #344555;border-radius:7px;background:#192635;padding:7px 13px}
+button,a,summary{cursor:pointer;text-decoration:none}button:hover,a:hover,.on{border-color:var(--a);color:var(--a)}.primary{background:var(--a);color:#062823;font-weight:650;border-color:transparent}.primary:hover{background:#99efd7;color:#071719}button:disabled{opacity:.45;cursor:default}a{color:#95ceff}input,select{width:100%;margin-top:4px;background:#0e1822;color:#eff6ff;font-variant-numeric:tabular-nums;padding:6px 8px}#login input{width:220px}
+main{max-width:1500px;margin:20px auto;padding:0 3vw}article{display:grid;grid-template-columns:minmax(295px,360px) minmax(0,1fr);gap:18px}section,fieldset{margin:0;border:1px solid var(--edge);background:#111c28;border-radius:12px;padding:18px;min-width:0}fieldset{padding:0;border:0}section+section{margin-top:14px}
+h2{font-size:16px;margin:0 0 12px}h3{font-size:14px;margin:15px 0 7px}.fields{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.two{grid-template-columns:repeat(2,1fr)}.bar{justify-content:space-between;margin-bottom:12px}p{margin:9px 0;font-size:13px}summary{display:list-item}code,pre,output{font-family:ui-monospace,monospace}pre{height:194px;overflow:auto;font-size:12px;color:#bed1dd;background:#080f17;padding:12px;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;margin:12px 0 0}canvas,img{width:100%;display:block;border-radius:7px;background:#071119;aspect-ratio:16/9}canvas{touch-action:none;cursor:crosshair}.red{color:#ff9988}.stats{display:flex;flex-wrap:wrap;gap:20px;font-size:14px;color:#a7b8cd;margin-top:10px}#msg{white-space:pre-wrap;color:#ffd18a}#controls{margin-top:12px}#controls button{padding:6px 10px}#cmd{word-break:break-all}#imageMode{width:auto;margin:0}#key{color:#ffce90}#login{margin-bottom:14px}#access{padding:12px 0;word-break:break-all}#config{width:100%;height:calc(100vh - 80px);border:0}#route{display:flex;gap:8px;flex-wrap:wrap}#route>*{flex:1}#left h2{margin-bottom:6px}
+@media(min-width:851px){.running #left>section:first-child{display:none}.running #left{grid-column:1;grid-row:1}.running #right{grid-row:1;grid-column:2}.running #launch{margin-top:0}.running #feed{max-height:56vh;object-fit:contain}.running #console{margin-top:12px}.running #log{height:305px}.running #controls button{font-size:13px}}
+#console{outline:none}#console:focus{box-shadow:0 0 0 2px var(--a)}[hidden]{display:none!important}@media(max-width:850px){article{grid-template-columns:minmax(0,1fr)}main{margin-top:12px}header nav{gap:5px}button,a{padding:6px 9px}section{padding:12px}#config{height:calc(100vh - 126px)}.running #right{grid-row:1}}
+#current{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#09151d;padding:6px 9px;border-radius:6px;font-size:15px}
+#events{height:auto;max-height:108px;margin:8px 0;white-space:pre-wrap;overflow:auto;font-size:12px;color:#b8cad9;overflow-wrap:anywhere}
+#moves{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin-top:10px}
+#moves button{padding:6px 2px;touch-action:none;user-select:none;font-size:13px}
+#moves button.on{background:#23574b}#details{margin-top:10px}
+#progress{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;font-size:13px;color:#b3cdda}
+.running #launch{display:none}.running #left #console{margin-top:0}
+.running #log{height:205px}.stats{gap:12px}#controls{gap:6px}
+</style>
+<header><h1><b>VB09</b>　 三维仿真工作台</h1><nav>
+<button id="desk" class="on">场景与终端</button><button id="cfg">起飞配置</button><button id="mon">飞行监控</button>
+<a href="/glass" target="_blank" rel="noopener">玻璃楼 ↗</a>
+<a id="replay" target="_blank" hidden>本次回放 ↗</a></nav><span class="a" id="status">仅离线仿真</span></header>
+<iframe id="config" title="UAV_vision 原生监控" hidden></iframe>
+<main id="main">
+<section id="login" hidden>当前只读。输入本机工作台的访问码可操作仿真。 <input id="secret" type="password" autocomplete="off"> <button id="unlock">解锁控制</button></section>
+<article id="layout">
+<div id="left">
+<section><fieldset id="editor" disabled>
+<div class="bar"><h2>场地布置</h2><button id="reset">恢复示例</button></div>
+<div class="fields" id="startFields"></div>
+<h3>环心与红点</h3><div class="fields" id="targetFields"></div>
+<p>同一场地坐标系，X 向右，Y 向上。0° 沿 +X，朝 +Y 逆时针为正。穿环方向垂直于环面。</p>
+<h3>识别回传延迟</h3><div class="fields two" id="linkFields"></div>
+<p>从采集到收到结果的目标总时延，含处理时间。突发帧会阻塞后续回包。</p>
+<label>外部机位<select id="view"><option value="chase">跟机</option><option value="overhead">俯视</option><option value="side">侧面</option><option value="gate">环前</option><option value="field">全景</option></select></label>
+<div id="route" style="margin-top:15px"><button id="apply" class="primary">保存场景</button><button id="next">起飞配置 →</button></div>
+</fieldset></section>
+<section id="launch"><h2>仿真起飞脚本</h2><div id="plan">等待在起飞配置页生成脚本</div>
+<p id="cmd"></p><button class="primary" id="go" disabled>启动仿真</button>
+<details id="access" hidden><summary>其他设备的控制访问码</summary><code id="token"></code><p>仅分享给可信设备。重启工作台后访问码失效。</p></details></section>
+</div>
+<div id="right">
+<section><div class="bar"><b id="title">场地俯视图</b><output id="fps" hidden></output><select id="imageMode"><option value="map">俯视布置</option><option value="hud">gcs_gate · 第一人称 HUD</option><option value="snapshot">左目 · 红点检测</option><option value="outside">外部机位</option></select></div>
+<canvas id="map" width="1120" height="630"></canvas><img id="feed" alt="等待仿真首帧" hidden>
+<p id="hint">拖动绿色飞机或红色圆环调整位置。虚线表示水平距离，圆环短箭头表示穿环方向。</p>
+<div class="stats"><span>阶段　<output id="phase">待机</output></span><span>位置　<output id="pos">—</output></span>
+<span>机头　<output id="heading">—</output></span><span>回传　<output id="latency">—</output></span><span>丢帧　<output id="drops">—</output></span></div><span id="progress"></span>
+</section>
+<section id="console" tabindex="0"><div class="bar"><b>模拟终端</b><button class="red" id="stop" disabled>终止仿真</button></div>
+<output id="current">待机</output><div id="msg" role="status"></div><p id="key">先保存场景，再到「起飞配置」生成启动脚本。启动后在这里使用键盘或按钮。</p>
+<div class="row" id="controls"></div>
+<div id="moves" hidden></div>
+<p id="events" hidden></p>
+<details id="details"><summary>详细日志 · 飞行与 GCS</summary><pre id="log">等待启动。</pre></details></section>
+</div></article></main>
+<script src="/video.js"></script>
+<script>
+const el=id=>document.getElementById(id),fields=[],frame=el('config');
+let s,plan,dirty=false,drag=null,scale=1,center=[0,0],lastRun=null,formChanged=false;
+function fill(id,items){
+ for(const [k,label,min,max,v] of items){
+  fields.push(k);const l=document.createElement('label');l.textContent=label;
+  const i=document.createElement('input');Object.assign(i,{id:k,type:'number',min,max,step:'any',defaultValue:v,value:v,required:true});
+  l.append(i);el(id).append(l);
+ }
+}
+fill('startFields',[['x','起点 X (m)',-120,120,0],['y','起点 Y (m)',-120,120,0],['yaw','机头 (°)',-180,180,0]]);
+fill('targetFields',[['tx','环心 X (m)',-120,120,8],['ty','环心 Y (m)',-120,120,0],['tz','高度 (m)',.85,12,1.5],['face','穿环方向 (°)',-180,180,0],['cm','直径 (cm)',11,20,20]]);
+fill('linkFields',[['delay','常态 (ms)',0,2000,200],['jitter','抖动 ± (ms)',0,1000,0],['spike','突发概率 (%)',0,100,0],['spike_ms','突发时延 (ms)',0,3000,800]]);
+function setFields(d){for(const k of [...fields,'view'])el(k).value=d[k];draw()}
+function read(){const d={view:el('view').value};for(const k of fields)d[k]=Number(el(k).value);return d}
+const map=el('map'),ctx=map.getContext('2d');
+function xy(x,y){return [560+(x-center[0])*scale,315-(y-center[1])*scale]}
+function draw(){
+ const d=read(),a=[d.x,d.y],b=[d.tx,d.ty];
+ if(!drag){center=[(d.tx+d.x)/2,(d.ty+d.y)/2];scale=Math.min(48,860/(Math.abs(d.tx-d.x)+4),450/(Math.abs(d.ty-d.y)+4))}
+ ctx.fillStyle='#0a161f';ctx.fillRect(0,0,1120,630);
+ const unit=scale>20?1:scale>7?5:10;
+ function line(a,b,c,w){ctx.beginPath();ctx.strokeStyle=c;ctx.lineWidth=w;ctx.moveTo(...a);ctx.lineTo(...b);ctx.stroke()}
+ for(let i=-300;i<=300;i+=unit){
+  let [x,y]=xy(i,i),c=i?'#1a303f':'#365361';line([x,0],[x,630],c,1);line([0,y],[1120,y],c,1);
+ }
+ let A=xy(...a),B=xy(...b);
+ ctx.setLineDash([10,8]);line(A,B,'#99acbc',2);ctx.setLineDash([]);
+ ctx.font='21px system-ui';ctx.fillStyle='#a7bfcc';ctx.fillText('↑ +Y     → +X       每格 '+unit+' m',22,38);
+ ctx.fillText(Math.hypot(d.tx-d.x,d.ty-d.y).toFixed(2)+' m',525,283);
+ function arrow(p,deg,color,name,gate){
+  ctx.save();ctx.translate(...p);ctx.rotate(-deg*Math.PI/180);ctx.fillStyle=color;
+  if(gate){line([0,-32],[0,32],color,9);line([0,0],[43,0],color,3)}
+  ctx.beginPath();for(let [x,y] of (gate?[[44,0],[29,-9],[29,9]]:[[26,0],[-18,17],[-10,0],[-18,-17]]))ctx.lineTo(x,y);
+  ctx.closePath();ctx.fill();ctx.restore();ctx.fillStyle=color;ctx.fillText(name,p[0]-23,p[1]+62);
+ }
+ arrow(A,d.yaw,'#61e0bd','起点',false);arrow(B,d.face,'#ff8278','圆环',true);
+ if(s?.running&&s.pos){ctx.beginPath();ctx.arc(...xy(...s.pos),9,0,Math.PI*2);ctx.fillStyle='white';ctx.fill()}
+}
+function point(e){const r=map.getBoundingClientRect();return [(e.clientX-r.left)*1120/r.width,(e.clientY-r.top)*630/r.height]}
+map.onpointerdown=e=>{if(el('editor').disabled)return;let [x,y]=point(e),d=read();for(let k of ['','t']){
+ const [u,v]=xy(d[k+'x'],d[k+'y']);if(Math.hypot(x-u,y-v)<46){drag=[k];map.setPointerCapture(e.pointerId);break}
+}};
+map.onpointermove=e=>{if(!drag)return;let [x,y]=point(e);for(let [k,n] of [['x',center[0]+(x-560)/scale],['y',center[1]-(y-315)/scale]])el(drag[0]+k).value=Math.min(120,Math.max(-120,n)).toFixed(2);edit()};
+map.onpointerup=map.onpointercancel=()=>{drag=null;draw()};
+function note(t){el('msg').textContent=t}
+function edit(){dirty=true;el('go').disabled=true;note('场景已编辑，请保存并重新生成脚本。');draw()}
+el('editor').oninput=edit;el('reset').onclick=()=>{for(let k of fields)el(k).value=el(k).defaultValue;el('view').value='chase';edit()};
+async function api(path,body){
+ const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
+ const d=await r.json();if(!r.ok||d.ok===false)throw Error(d.error||'请求失败');return d
+}
+function action(f){return async()=>{try{await f()}catch(e){note(e.message)}}}
+el('unlock').onclick=action(async()=>{await api('/sim/login',{token:el('secret').value.trim()});location.reload()});
+async function save(){
+ for(let k of fields)if(!el(k).reportValidity())throw Error('请检查场景参数');
+ await api('/sim/scene',read());dirty=false;note('场景已保存。请使用起飞配置页的「生成启动脚本」。');await refresh()
+}
+el('apply').onclick=action(save);el('next').onclick=action(async()=>{await save();tab('cfg')});
+function tab(id){
+ release();
+ for(const key of ['desk','mon','cfg'])el(key).classList.toggle('on',id===key);
+ frame.hidden=id==='desk';el('main').hidden=!frame.hidden;syncVideo();
+ if(frame.hidden){refresh();return}
+ if(!frame.getAttribute('src'))frame.src='/monitor#'+id;
+ else frame.contentDocument.querySelector('[data-tab='+id+']').click()
+}
+for(let id of ['desk','cfg','mon'])el(id).onclick=()=>tab(id);
+function checkForm(){
+ if(!frame.contentWindow||!frame.contentWindow.simForm)return false;
+ return frame.contentWindow.simForm(plan?.config_digest)
+}
+async function refresh(){
+ if(!s?.control)return;
+ plan=await api('/api/launcher');formChanged=checkForm();
+ const invalid=plan.now-plan.gen_ts>plan.max_age||plan.script_changed||plan.conf_changed||plan.script_missing||formChanged;
+ el('plan').textContent=plan.exists?plan.site+' · '+plan.mode+' · '+(plan.patrol_live?'巡逻':'手动')+' · '+plan.config_digest+(invalid?'　已变更，请重新生成':''):'在「起飞配置」生成脚本后，回到这里启动。';
+ el('cmd').textContent=plan.exists?plan.command:'';
+ el('go').disabled=!!(dirty||s.running||!plan.exists||invalid)
+}
+el('go').onclick=action(async()=>{el('go').disabled=true;await api('/sim/start',{ticket:plan.ticket});note('正在初始化渲染和地面站…');el('console').focus({preventScroll:true});window.scrollTo(0,0)});
+el('stop').onclick=action(async()=>{if(confirm('立即终止本次模拟进程？未完成的录像可能无法回放。'))await api('/sim/stop',{run:s.run})});
+const moveKeys='wasdrfqe ',buttons=new Map();
+let held='',timer=null,inputQueue=Promise.resolve();
+function release(){
+ clearInterval(timer);timer=null;held='';
+ for(const b of el('moves').children)b.classList.remove('on')
+}
+function send(key){
+ if(!s?.running||!s.control)return Promise.resolve();
+ const run=s.run,segment=s.segment,at=performance.now();
+ const deliver=async()=>{
+  if(!s.running||s.run!==run)return;
+  if(moveKeys.includes(key)&&performance.now()-at>250)return;
+  await api('/sim/input',{run,key,segment});
+  if(s.run===run)note('')
+ };
+ // 保持复核文字与回车顺序。紧急键不在普通输入后面排队。
+ if(['l','x'].includes(key))return deliver();
+ const request=inputQueue.then(deliver);
+ inputQueue=request.catch(()=>{});
+ return request
+}
+function press(k){
+ release();
+ const move=moveKeys.includes(k);
+ if(move){
+  held=k;
+  buttons.get(k)?.classList.add('on');
+ }
+ const run=s.run;
+ let sending=false;
+ const once=async()=>{
+  if(!s.running||s.run!==run||document.hidden||!pilotView()){release();return}
+  if(sending)return;
+  sending=true;
+  try{await send(k)}catch(e){release();note(e.message)}
+  finally{sending=false}
+ };
+ once();
+ if(move&&k!==' ')timer=setInterval(once,100)
+}
+for(const [title,k] of [['T 开始','t'],['N 转任务','n'],['C 取消进度','c'],['Y ↵ 接受','y\n'],['N ↵ 跳过','n\n'],['G 确认冲刺','g'],['Y 确认降速','y'],['M 手动','m'],['J 正常降落','j'],['L 紧急降落','l']]){
+ const b=document.createElement('button');b.textContent=title;b.disabled=true;b.onclick=()=>{press(k);el('console').focus({preventScroll:true})};
+ buttons.set(k,b);el('controls').append(b)
+}
+for(const [title,k] of [['Q 左转','q'],['W 前','w'],['E 右转','e'],['A 左','a'],['空格 悬停',' '],['D 右','d'],['R 升','r'],['S 后','s'],['F 降','f']]){
+ const b=document.createElement('button');b.textContent=title;b.disabled=true;
+ b.onpointerdown=e=>{if(!e.isPrimary||e.button!==0)return;e.preventDefault();b.setPointerCapture(e.pointerId);press(k)};
+ b.onlostpointercapture=b.onpointercancel=b.onpointerup=()=>{if(held===k)release()};
+ b.onclick=e=>{if(e.detail===0){press(k);release()}};
+ buttons.set(k,b);el('moves').append(b)
+}
+function controls(){
+ const live=s.running&&s.control, gate=s.phase==='gate',seg=gate?s.segment:'';
+ const manual=seg==='manual',review=seg==='patrol_review',commit=seg==='commit';
+ const patrol=manual&&['waiting','paused','cancelled'].includes(s.patrol?.state);
+ const canMove=['manual','wait','align','commit','patrol_review','patrol_transit','patrol_scan','patrol_return','hold'].includes(seg)&&!(seg==='hold'&&s.mode==='dash');
+ const visible={t:manual,n:patrol,c:manual&&(!patrol||s.patrol?.state==='paused'),'y\n':review,'n\n':review,g:commit&&!s.slow,y:commit&&s.slow,m:canMove&&!manual,j:manual,l:true};
+ buttons.get('t').textContent=s.patrol?.state==='paused'?'T 恢复巡逻':patrol?'T 开始巡逻':'T 开始任务';
+ buttons.get('n').textContent='N 转'+({dock:'停靠',dash:'冲刺',shadow:'影子'}[s.mode]||'任务');
+ buttons.get('c').textContent=patrol?'C 取消进度':'C 清除选点';
+ for(const [k,b] of buttons){
+  const move=moveKeys.includes(k);
+  b.hidden=!move&&!visible[k];b.disabled=!live||!(move?canMove:visible[k])
+ }
+ if(!live||!canMove||!pilotView())release();
+ el('moves').hidden=!live||!canMove;
+ el('controls').hidden=!live;
+ el('key').textContent=live?(s.hint||'等待任务状态…')+(review&&s.reply?'　输入 '+s.reply+'▏':''):'保存场景后，在起飞配置中生成脚本。';
+ el('current').textContent=(s.title||'待机')+(live&&s.last_key?' · '+s.last_key:'');
+ el('current').title=s.progress||s.title||'';
+ const events=(s.events||[]).map(e=>e[1]).filter(t=>!/^=+$/.test(t)&&!t.includes('★ 手动段'));
+ const recent=events.slice(-2).join('\n');
+ if(recent!==el('events').textContent)el('events').textContent=recent;
+ el('events').hidden=!recent;
+}
+function letter(e){
+ if(e.code?.startsWith('Key'))return e.code.slice(3).toLowerCase();
+ return ({Enter:'\n',Backspace:'\x7f'})[e.key]||e.key.toLowerCase()
+}
+function pilotView(){
+ return frame.hidden||!!frame.contentDocument?.querySelector('#tab-mon.on')
+}
+function keyDown(e){
+ if(!s?.running||!s.control||!pilotView()||e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented)return;
+ if(e.target.matches('textarea,[contenteditable],input:not([type=checkbox]):not([type=radio])'))return;
+ const k=letter(e);
+ if(k.length!==1||!'wasdrfqe tjlmxgync0123456789\n\x7f'.includes(k))return;
+ if(e.target.matches('select')&&['\n',' '].includes(k))return;
+ e.preventDefault();if(e.repeat)return;
+ if(moveKeys.includes(k)&&buttons.get(k).disabled)return;
+ press(k)
+}
+function listenKeys(doc){
+ doc.addEventListener('keydown',keyDown);
+ doc.addEventListener('keyup',e=>{if(letter(e)===held)release()});
+ doc.addEventListener('focusin',e=>{if(e.target.matches('input,textarea,select,[contenteditable]'))release()})
+}
+listenKeys(document);
+frame.addEventListener('load',()=>{
+ listenKeys(frame.contentDocument);
+ frame.contentWindow.addEventListener('blur',release)
+});
+window.addEventListener('blur',release);
+window.addEventListener('pagehide',release);
+document.addEventListener('visibilitychange',release);
+function view(){
+ const v=el('imageMode').value;map.hidden=v!=='map';el('feed').hidden=!map.hidden;el('hint').hidden=map.hidden;
+ el('title').textContent=map.hidden?'实时画面':'场地俯视图';if(!map.hidden)draw();syncVideo()
+}
+el('imageMode').onchange=()=>{view();el('imageMode').blur()};
+let video, videoKey='', retry, displayedURL;
+const feed=el('feed'), fps=el('fps');
+function clearVideo(){
+ clearTimeout(retry);
+ video?.close();video=null;videoKey='';
+ feed.removeAttribute('src');
+ if(displayedURL)URL.revokeObjectURL(displayedURL);
+ displayedURL=null;fps.textContent='';fps.hidden=true;
+}
+function syncVideo(){
+ const mode=el('imageMode').value;
+ const key=s?.run&&mode!=='map'&&frame.hidden&&!document.hidden?s.run+'/'+mode:'';
+ if(key===videoKey)return;
+ clearVideo();
+ if(!key)return;
+ videoKey=key;fps.hidden=false;
+ fps.textContent='等待首帧…';
+ playVideo(mode,key)
+}
+async function playVideo(mode,key,compact=false){
+ const current=video=new SimVideo(mode,compact),times=[];
+ try{
+  while(video===current){
+   const img=await current.next();
+   if(video!==current)return;
+   const url=URL.createObjectURL(new Blob([img.jpeg],{type:'image/jpeg'}));
+   const old=displayedURL;displayedURL=url;
+   const ok=await new Promise(resolve=>{
+    feed.onload=()=>resolve(true);feed.onerror=()=>resolve(false);feed.src=url
+   });
+   if(old)URL.revokeObjectURL(old);
+   if(video!==current)return;
+   if(!ok)throw Error('画面解码失败');
+   const now=performance.now();times.push(now);
+   while(times.length>1&&now-times[0]>2000)times.shift();
+   fps.textContent=!s.running?'最后一帧':times.length<3?'已连接':
+    ((times.length-1)*1000/(now-times[0])).toFixed(1)+' 帧/秒'+(current.compact?' · 流畅':'');
+  }
+ }catch(e){
+  current.close();
+  if(video!==current)return;
+  if(!s.running){fps.textContent=displayedURL?'最后一帧':'暂无画面';return}
+  fps.textContent='画面中断，正在重连…';
+  retry=setTimeout(()=>{if(key===videoKey&&current===video)playVideo(mode,key,current.compact)},250)
+ }
+}
+document.addEventListener('visibilitychange',syncVideo);
+window.addEventListener('pagehide',clearVideo);
+window.addEventListener('pageshow',syncVideo);
+let ticks=0;
+async function poll(){
+ try{
+ const first=!s,old=s;s=await api('/sim/state');
+ if(first||(!dirty&&!drag&&JSON.stringify(old.scene)!==JSON.stringify(s.scene)))setFields(s.scene);
+ el('layout').classList.toggle('running',s.running);
+ const consoleParent=s.running&&window.innerWidth>850?el('left'):el('right');
+ if(el('console').parentElement!==consoleParent)consoleParent.append(el('console'));
+
+ el('status').textContent='仅仿真 · '+(s.running?'运行中':s.run?(s.code===0?'已结束':'已中止'):'待机')+(s.control?'':' · 只读')+(s.running&&!frame.hidden&&pilotView()?' · '+s.title+' '+(s.last_key||''):'');
+ el('login').hidden=s.control;el('launch').hidden=!s.control;el('access').hidden=!s.token;el('token').textContent=s.token||'';
+ el('editor').disabled=s.running||!s.control;el('stop').disabled=!s.running||!s.control;
+ for(let k of ['mon','cfg'])el(k).disabled=!s.control;
+ controls();
+ el('heading').textContent=s.yaw==null?'—':s.yaw.toFixed(1)+'°';
+ el('progress').textContent=s.running?(s.progress||''):'';
+ el('progress').title=s.progress||'';
+ if(s.run!==lastRun){lastRun=s.run;el('imageMode').value=s.running?'hud':'map';view()}
+ if(s.running&&s.ready&&(!old?.ready||old.run!==s.run))note('');
+ if(s.running&&!map.hidden)draw();
+ if(old?.running&&!s.running)note(s.code===0?'仿真已结束。可打开本次回放，或切到俯视布置调整下一组参数。':'仿真中止，请检查下方日志。');
+ el('phase').textContent=s.phase==='gate'?[s.segment,['align','wait'].includes(s.segment)?s.step:null].filter(Boolean).join(' / '):(s.phase||'待机');
+ el('pos').textContent=s.pos?s.pos.map(a=>a.toFixed(2)).join(', ')+' m':'—';
+ el('latency').textContent=s.lag==null?'—':s.lag+' ms';el('drops').textContent=s.dropped??'—';
+ el('replay').hidden=!s.replay||!s.control;el('replay').href='/watch/'+s.replay+'/index.html';el('replay').textContent=s.run===s.replay?'本次回放 ↗':'上次回放 ↗';
+ if(el('details').open&&s.log&&s.log!==el('log').textContent){
+  const l=el('log'),bottom=l.scrollHeight-l.scrollTop-l.clientHeight<24;
+  l.textContent=s.log;if(bottom)l.scrollTop=l.scrollHeight
+ }
+ if(s.running)el('go').disabled=true;
+ if(first||s.running!==old?.running||(!s.running&&ticks++%6===0))await refresh()
+ }catch(e){release();el('status').textContent='工作台连接中断';el('go').disabled=true;note(e.message)}
+ finally{setTimeout(poll,s?.running?160:450)}
+}
+poll();
+</script></html>

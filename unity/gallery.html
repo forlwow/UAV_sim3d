@@ -1,0 +1,58 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>住宅玻璃 · Unity 日间样片</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101617;color:#ededeb;font:15px system-ui,sans-serif}main{max-width:1500px;margin:auto;padding:22px 3%}
+header,nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer{justify-content:space-between}small,footer{font-size:13px;color:#aebdbb}h1{font-size:21px;margin:0;font-weight:580}h1 b,a{color:#a1e2cf;text-decoration:none}nav{margin:18px 0;gap:6px}button{background:#192326;border:1px solid #334244;padding:7px 13px;border-radius:6px;font:inherit;cursor:pointer;color:inherit}button:hover,button[aria-pressed=true]{color:#abecda;border-color:#92dfca}
+figure{margin:0;position:relative;aspect-ratio:16/9}img{display:block;width:100%;height:100%;object-fit:contain}#other{position:absolute;inset:0;clip-path:inset(0 50% 0 0)}#line{position:absolute;top:0;bottom:0;width:2px;background:white;box-shadow:0 0 2px black;left:50%}
+#split{display:flex;align-items:center;gap:12px;justify-content:center;padding-top:14px;font-variant-numeric:tabular-nums}input{flex:1;accent-color:#a1e2cf;cursor:ew-resize}footer{margin-top:12px}[hidden]{display:none!important}
+@media(max-width:760px){main{padding:14px 10px}button{font-size:13px;padding:6px 9px}h1{font-size:18px}footer{gap:6px}}
+main.zoom{max-width:none;padding:8px}main.zoom figure{overflow:auto;aspect-ratio:auto;max-height:85vh}
+main.zoom figure img{width:auto;min-width:100%;height:auto}
+#full{color:#a1e2cf;font-size:13px}
+</style><main>
+<header><h1><b>Unity</b>　住宅玻璃 · 日间样片</h1><small>GPU 离线渲染　/　128 次采样　/　WebP 预览</small></header>
+<nav></nav>
+<figure>
+<img data-shot="facade" alt="住宅立面">
+<img data-shot="tower" alt="整楼" hidden>
+<img data-shot="balcony" alt="阳台" hidden>
+<img data-shot="open" alt="外开窗" hidden>
+<img data-shot="oblique" alt="斜照转角" hidden>
+<img data-shot="corner" alt="近距侧窗" hidden>
+<img data-shot="soft" alt="阴天" hidden>
+<img data-shot="clear" alt="透光度 90%" hidden>
+<img data-shot="left" alt="左目" hidden>
+<img data-shot="right" alt="右目" hidden>
+<img data-shot="dark" id="other" alt="透光度 10%" hidden>
+<div id="line" hidden></div></figure>
+<div id="split" hidden>10%<input aria-label="比较两档透光度" type="range" min="0" max="100" value="50">90%</div>
+<footer><span id="info"></span><button id="full">放大查看</button></footer>
+</main><script>
+const list=[...document.querySelectorAll('figure img:not(#other)')];
+const $=s=>document.querySelector(s);
+let index=0;
+function zoom(active){
+ $('main').classList.toggle('zoom',active);
+ $('#full').textContent=active?'适应窗口':'放大查看';
+}
+function show(i){
+ index=(i+list.length)%list.length;
+ const photo=list[index],compare=photo.dataset.shot==='clear';
+ zoom(false);
+ document.querySelectorAll('nav button').forEach((b,k)=>b.setAttribute('aria-pressed',k===index));
+ list.forEach((item,k)=>item.hidden=k!==index);
+ for(const id of ['#line','#split','#other'])$(id).hidden=!compare;
+ $('#info').textContent=compare?'同机位、同光照，拖动滑块对照两档相对透光度':photo.alt+'　 /　'+(index>=8?'960 × 540　·　基线 60.845 mm':'1600 × 900');
+ $('#full').hidden=compare;
+}
+$('#full').onclick=()=>zoom(!$('main').classList.contains('zoom'));
+list.forEach((photo,i)=>{
+ const b=document.createElement('button');
+ b.textContent=photo.dataset.shot==='clear'?'透光度对照':photo.alt;
+ b.onclick=()=>show(i);
+ $('nav').append(b);
+});
+$('input').oninput=e=>{$('#other').style.clipPath='inset(0 '+(100-e.target.value)+'% 0 0)';$('#line').style.left=e.target.value+'%'};
+document.onkeydown=e=>{if(e.target.tagName!=='INPUT'&&['ArrowLeft','ArrowRight'].includes(e.key))show(index+(e.key==='ArrowRight'?1:-1))};
+show(0)
+</script></html>

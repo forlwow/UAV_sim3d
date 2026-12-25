@@ -92,7 +92,11 @@ def mission(renderer, recorder, scenario, view, timeout):
                                     stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         deadline = time.monotonic() + timeout
         previous = None
+        stopping = False
         while proc.poll() is None:
+            if scenario == 'interactive' and not stopping and (output/'stop.request').exists():
+                stopping = True
+                proc.terminate()
             if time.monotonic() > deadline:
                 raise TimeoutError(f'超过 {timeout}s，终止离线子进程，日志见 {output}')
             sample = server.poll()
@@ -102,17 +106,25 @@ def mission(renderer, recorder, scenario, view, timeout):
             # 在穿环和制动阶段保留每一对图像，便于逐帧检查过环时刻。
             save = stage[0] in ('dash','brake') or sample['stamp']-recorder.last >= .17 or stage != previous
             before = time.perf_counter()
-            eyes, outside = renderer.render(sample, save, view)
+            eyes, outside = renderer.render(sample, save or scenario == 'interactive', view)
             ms = 1000*(time.perf_counter()-before)
             server.respond(eyes)
             if save:
                 recorder.save(sample, eyes, outside, ms)
+            if scenario == 'interactive':
+                from .interactive import atomic
+                ok, buf = cv2.imencode('.jpg', outside, [cv2.IMWRITE_JPEG_QUALITY, 73])
+                if ok:
+                    atomic(output/'outside.jpg', buf.tobytes())
             if stage != previous:
                 print(f"{sample['stamp']-recorder.start:6.2f}s  {stage[0]} {stage[1]}",
                       '遮挡' if stage[2] else '', flush=True)
                 previous = stage
         result = output/'mission.json'
-        return proc.returncode == 0 and result.exists() and json.loads(result.read_text())['passed']
+        if proc.returncode != 0 or not result.exists():
+            return False
+        key = 'completed' if scenario == 'interactive' else 'passed'
+        return bool(json.loads(result.read_text()).get(key))
     finally:
         if proc and proc.poll() is None:
             proc.terminate()

@@ -69,7 +69,7 @@ def serve(output, port):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('task', nargs='?', choices=['preview','inspect','replay']+[s.removeprefix('patrol_dot20_') for s in SCENARIOS],
+    parser.add_argument('task', nargs='?', choices=['preview','inspect','replay','studio','dataset']+[s.removeprefix('patrol_dot20_') for s in SCENARIOS],
                         default='preview', help='replay 打开已有回放目录，preview 为预设机位，inspect 为键盘观察。其他选项运行真实任务和模拟终端')
     parser.add_argument('--repo', type=Path, default=Path(os.environ.get('UAV_VISION', DEFAULT_REPO)))
     parser.add_argument('--backend', choices=['auto','cpu','d3d12','system'], default='auto')
@@ -80,7 +80,17 @@ def main():
     parser.add_argument('--live', type=int, nargs='?', const=8765, metavar='PORT',
                         help='开启本机 HTTP 监看，任务结束后按 Ctrl+C 退出')
     parser.add_argument('--timeout', type=float, default=150., help='任务超时秒数')
+    parser.add_argument('--lan', action='store_true', help='观察台或工作台向局域网和 100.64.0.0/10 开放')
     args = parser.parse_args()
+    if args.lan and args.task not in ('inspect','studio'):
+        parser.error('--lan 仅适用于 inspect 与 studio')
+    host = '0.0.0.0' if args.lan else '127.0.0.1'
+    if args.task == 'dataset':
+        from .stereo_api import serve as serve_dataset
+        return serve_dataset(args.live or 8771)
+    if args.task == 'studio':
+        from .studio import serve_studio
+        return serve_studio(args.repo.resolve(strict=True), host, args.live or 8767, args.backend)
     if args.task == 'replay':
         from .catalog import ROOT as runs, build_catalog
         build_catalog()
@@ -111,7 +121,7 @@ def main():
     if args.task == 'inspect':
         from .inspect_scene import inspect
         try:
-            inspect(renderer, 8765 if args.live is None else args.live)
+            inspect(renderer, 8765 if args.live is None else args.live, host)
         finally:
             renderer.close()
         return 0
