@@ -4,6 +4,7 @@
 
 | 需要了解 | 阅读入口 |
 | --- | --- |
+| Linux Vulkan 单窗巡检、四角选窗、双目抵近和复核 | [任务操作与验收](docs/remote-window.md) · [同场景九组结果](docs/remote-window.md#同场景九组结果) · [动态双目](docs/remote-stereo-check.md) · [Vulkan 渲染](unity/linux/README.md) |
 | 仿真范围、版本、双目接入、已知失败、回放修复 | [三维项目记忆](docs/PROJECT_MEMORY.md) |
 | 安装、运行、观察台和导出 | [部署](docs/DEPLOY.md) · [使用说明](README.md) |
 | 首轮六个标准任务与固定环遮挡对照 | [2026-12-16 验证记录](docs/2026-12-16.md) |
