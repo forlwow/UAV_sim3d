@@ -118,7 +118,11 @@ public partial class Courtyard {
             B(-2.3f,y,.31f,.48f,1.68f,.84f,Wall);
             B(-.52f,y,.31f,1.04f,1.68f,.84f,Wall);
             B(-1.55f,y-.85f,-.119f,1.18f,.082f,.41f,Rim);
+#if CLOSED_PANE_48
+            if(j%3==2 && j!=2){
+#else
             if(j%3==2){
+#endif
                 B(-1.55f,y,.47f,1.03f,1.64f,.08f,0x27282b);
                 Window(-1.55f-.103f,y,-.381f,1.024f,1.63f,1,false,37);
             }else Window(-1.55f,y,0,1.024f,1.63f,1);

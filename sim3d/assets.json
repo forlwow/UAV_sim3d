@@ -156,7 +156,8 @@
   "empty_warehouse_01_2k.hdr": {
     "groups": [
       "glass",
-      "unity"
+      "unity",
+      "optics"
     ],
     "sha256": "9734d30c83fe480a2a7c7521b7bdb816d869c2468d45d3794bde729d6181f830",
     "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/empty_warehouse_01_2k.hdr"
@@ -167,6 +168,13 @@
     ],
     "sha256": "0b3a5c76f84bfc309c03835ba977ac5af520f3b715cde25eaec4aa2c4dfa9c67",
     "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/modern_buildings_2_4k.hdr"
+  },
+  "unity/zawiszy_czarnego_16k.hdr": {
+    "groups": [
+      "optics"
+    ],
+    "sha256": "5c785ca01a3c8a4198e48a850243412912483fc0fc99accba71867b59511f80d",
+    "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/16k%2B/zawiszy_czarnego_16k.hdr"
   },
   "unity/zawiszy_czarnego_4k.hdr": {
     "groups": [
