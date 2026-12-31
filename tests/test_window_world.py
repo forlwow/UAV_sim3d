@@ -47,7 +47,7 @@ class WorldTargetTests(unittest.TestCase):
             self.assertAlmostEqual(np.linalg.norm(w.goal - w.center), 4)
             self.assertEqual(w.source_seq, i)
             if i == 2:
-                np.testing.assert_allclose(w.center, [.2, 0, 8])
+                np.testing.assert_allclose(w.center, [.5, 0, 8])
                 n = .2 * normal + [0, 0, -.8]
                 np.testing.assert_allclose(w.normal, n / np.linalg.norm(n))
         self.assertGreater(np.rad2deg(np.arcsin(w.normal[0])), 7)
@@ -66,7 +66,7 @@ class WorldTargetTests(unittest.TestCase):
         self.tick(16, sample(15, center=[0, 1, 8]))
         self.assertTrue(w.active)
         self.assertEqual(w.misses, 0)
-        np.testing.assert_allclose(w.goal, [0, .2, 4])
+        np.testing.assert_allclose(w.goal, [0, .5, 4])
 
     def test_duplicate_control_tick_does_not_update_or_extend_grace(self):
         w = self.tick(2, sample(1))

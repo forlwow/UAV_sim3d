@@ -157,12 +157,12 @@ def closest_alternative(scene, target, box, eye, basis):
     return best_id, best
 
 
-def fail_axes(record, goal):
+def fail_axes(record, goal, *, position_cm=POSITION_CM, yaw_deg=YAW_DEG):
     fields = {
         "distance": (100 * (record["d_m"] - goal), POSITION_CM),
-        "right": (record["right_cm"], POSITION_CM),
-        "height": (record["up_cm"], POSITION_CM),
-        "yaw": (record["yaw_deg"], YAW_DEG),
+        "right": (record["right_cm"], position_cm),
+        "height": (record["up_cm"], position_cm),
+        "yaw": (record["yaw_deg"], yaw_deg),
     }
     return "|".join(
         k for k, (v, lim) in fields.items() if abs(v) > (15.0 if k == "distance" and v > 0 else lim) + 1e-9

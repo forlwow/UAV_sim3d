@@ -17,7 +17,7 @@ from sim3d.window_loop.compare import aggregate, batch_clock, dxr_eyes_ok, read_
 from sim3d.window_loop.identity import audit_eyes
 from sim3d.window_loop.runner import latencies, start
 from sim3d.window_loop.scene import Scene
-from sim3d.window_loop.score import result
+from sim3d.window_loop.score import reference_score, result
 from sim3d.window_loop.truth import fail_axes, pane_basis
 from unity.linux.dynamic import CAMERA, capture
 
@@ -215,6 +215,26 @@ class DockBench(unittest.TestCase):
         self.assertEqual(audit_eyes(scene, poses, rows, ids, [])["missing_eye"], 1)
         rows[0]["right_quad"] = r[0]
         self.assertEqual(audit_eyes(scene, poses, rows, ids, [])["invalid_eye"], 0)
+
+    def test_reference_limits_preserve_distance_duration_and_identity(self):
+        row = dict(selected=True, identity_ok=True, wrong_old=0)
+        edge = dict(stage="DOCKED", d_m=3.9, right_cm=-15., up_cm=15., yaw_deg=-2.5)
+        samples = [edge] * 301
+        self.assertTrue(reference_score(row, samples, 4.)["reference_accepted"])
+        self.assertEqual(fail_axes(edge, 4.), "right|height|yaw")
+        self.assertFalse(reference_score(row, samples[:-1], 4.)["reference_accepted"])
+        for changed in (dict(selected=False), dict(identity_ok=False), dict(wrong_old=1)):
+            self.assertFalse(reference_score(dict(row, **changed), samples, 4.)["reference_accepted"])
+        for field, value, axis in (("d_m", 3.899, "distance"), ("d_m", 4.151, "distance"),
+                                   ("right_cm", 15.01, "right"), ("up_cm", -15.01, "height"),
+                                   ("yaw_deg", 2.501, "yaw")):
+            first = dict(edge, **{field: value})
+            score = reference_score(row, [first] + samples, 4.)
+            self.assertFalse(score["reference_accepted"])
+            self.assertEqual(score["reference_in_bounds"], 300)
+            self.assertEqual(score["reference_failed_axes"], {axis: 1})
+        gap = samples[:100] + [dict(stage="HOLD")] + samples
+        self.assertEqual(reference_score(row, gap, 4.)["reference_in_bounds"], 100)
 
     def test_strict_from_first_dock(self):
         def simulate(seconds, excursion=False):

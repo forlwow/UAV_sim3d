@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 import cv2
 import numpy as np
 
-from sim3d.window_loop.manual import collect_clicks, measure_clicks
+from sim3d.window_loop.manual import _side_disparity, collect_clicks, measure_clicks
 
 
 class ManualSelection(unittest.TestCase):
@@ -42,6 +42,43 @@ class ManualSelection(unittest.TestCase):
         for invalid in (np.zeros_like(self.right), self.left, np.roll(self.right, 6, axis=0)):
             with self.subTest(variance=invalid.var()):
                 self.assertIsNone(self.measure(self.points, invalid))
+
+    def test_recovers_dark_vertical_seals_from_a_shifted_prediction(self):
+        left = np.full_like(self.left, 165)
+        cv2.rectangle(left, (110, 50), (200, 180), (125, 125, 125), -1)
+        for x in (110, 200):
+            cv2.line(left, (x, 50), (x, 180), (30, 30, 30), 2)
+        guess = self.points - [9, 0]
+        result = measure_clicks(left, np.roll(left, -5, axis=1), guess, self.camera, self.cfg)
+        self.assertIsNotNone(result)
+        np.testing.assert_allclose(np.array(result["raw_quad"])[:, 0], self.points[:, 0], atol=1.)
+        np.testing.assert_allclose(result["disp"], 5., atol=.1)
+
+    def test_jamb_matches_need_support_and_agreement_with_the_corner_seed(self):
+        a, b = [cv2.cvtColor(im, cv2.COLOR_BGR2GRAY) for im in (self.left, self.right)]
+        top, bottom = self.points[[0, 3]]
+        # The bottom of the edge is hidden, leaving enough consistent scanlines.
+        b[136:] = 190
+        self.assertAlmostEqual(_side_disparity(a, b, top, bottom, 22, 5), 5., delta=.1)
+        self.assertIsNone(_side_disparity(a, b, top, bottom, 22, 9))
+        b[100:] = 190
+        self.assertIsNone(_side_disparity(a, b, top, bottom, 22, 5))
+
+    def test_corner_error_is_corrected_before_reverse_tracking(self):
+        lk = cv2.calcOpticalFlowPyrLK
+        calls = []
+
+        def drift(a, b, points, initial, **kwargs):
+            calls.append(points.copy())
+            matched, valid, err = lk(a, b, points, initial, **kwargs)
+            if len(calls) == 1:
+                matched[0, 0] += 2.
+            return matched, valid, err
+
+        with patch.object(cv2, "calcOpticalFlowPyrLK", side_effect=drift):
+            measured = self.measure(self.points)
+        np.testing.assert_allclose(measured["disp"], 5., atol=.1)
+        np.testing.assert_allclose(calls[1], measured["right_quad"])
 
     def test_invalid_input(self):
         q = self.points

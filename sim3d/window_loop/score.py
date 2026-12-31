@@ -19,6 +19,21 @@ from .runner import load as fixture
 from .scene import Scene
 from .truth import fail_axes, measure, norm, overlap, require, visible
 
+REFERENCE = dict(position_cm=15.0, yaw_deg=2.5)
+
+
+def reference_score(row, trace, goal):
+    """Use the original first-dock interval and the completed stereo identity audit."""
+    start = next((i for i, t in enumerate(trace) if t["stage"] == "DOCKED"), len(trace))
+    dock = itertools.takewhile(lambda t: t["stage"] == "DOCKED", trace[start:start + 301])
+    errors = [fail_axes(t, goal, **REFERENCE) for t in dock]
+    good = errors.count("")
+    return dict(
+        reference_in_bounds=good,
+        reference_failed_axes=dict(Counter(a for s in errors if s for a in s.split("|"))),
+        reference_accepted=bool(good == 301 and row["selected"] and row["identity_ok"] and not row["wrong_old"]),
+    )
+
 
 def load(path):
     return json.loads(path.read_bytes())
@@ -490,6 +505,8 @@ def score(job, wall_s):
             result_row["identity_ok"] = result_row["accepted"] = False
             if result_row["pass60"]:
                 result_row["reason"] = "stereo_identity"
+        if run.get("simple"):
+            result_row.update(reference_score(result_row, tr, cfg["target_m"]))
         result_row["wall_s"] = spec.get("wall_s")
         approved = next((r["t"] for r in rows if r["keys"] == "k"), None)
         result_row["k_dock_s"] = (
@@ -555,6 +572,9 @@ def score(job, wall_s):
         **metrics(frames),
     )
     require(len(actions) == totals["active"], "missing motions")
+    if run.get("simple"):
+        totals["reference_limits"] = REFERENCE
+        totals["reference_accepted"] = sum(r["reference_accepted"] for r in summary.values())
     save_csv(job / "acceptance.csv", [summary[k] for k in sorted(summary)])
     save_csv(job / "commands.csv", actions)
     totals["wall_s"] = wall_s

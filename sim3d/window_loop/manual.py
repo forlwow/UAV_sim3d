@@ -54,33 +54,46 @@ def _ordered(q, w, h, minimum):
 
 
 def _snap(gray, q):
-    """Fit the strongest consistent step near each side, then intersect adjacent lines."""
+    """Fit four consistent lines, allowing for narrow dark vertical frame edges."""
     edge = np.roll(q, -1, axis=0) - q
     n = np.column_stack((-edge[:, 1], edge[:, 0])) / np.linalg.norm(edge, axis=1)[:, None]
     t = np.linspace(.08, .92, 48, dtype=np.float32)
     mid = q[:, None] + t[None, :, None] * edge[:, None]
-    xy = mid[:, :, None] + n[:, None, None] * np.arange(-7, 8)[None, None, :, None]
-    strip = cv2.remap(gray, np.float32(xy.reshape(-1, 15, 2)), None, cv2.INTER_LINEAR,
+    # Look farther along the normal on the jambs so that a previously selected
+    # curtain edge can give way to the frame when the viewing angle changes.
+    radius = 11
+    offsets = np.arange(-radius - 4, radius + 5)
+    xy = mid[:, :, None] + n[:, None, None] * offsets[None, None, :, None]
+    strip = cv2.remap(gray, np.float32(xy.reshape(-1, len(offsets), 2)), None, cv2.INTER_LINEAR,
                       borderMode=cv2.BORDER_REPLICATE).astype(np.float32)
-    gradient = (strip[:, 2:] - strip[:, :-2]).reshape(4, -1, 13)
-    # Each of the two clicked endpoints can miss its edge by a few pixels.
-    # Averaging *signed* gradients along a line discounts noise and internal texture.
-    shift = np.arange(-5, 6)
-    positions = shift[:, None, None] * (1 - t) + shift[None, :, None] * t + 6
+    strip = strip.reshape(4, len(t), -1)
+    shift = np.arange(-radius, radius + 1)
+    positions = shift[:, None, None] * (1 - t) + shift[None, :, None] * t + (radius + 1)
     i = positions.astype(int)
-    values = gradient[:, np.arange(len(t)), i]
-    values += (positions - i) * (gradient[:, np.arange(len(t)), i + 1] - values)
-    scores = abs(values.mean(axis=-1))
-    penalty = .2 * (abs(shift[:, None]) + abs(shift[None, :]))
-    ix = (scores - penalty).reshape(4, -1).argmax(axis=1)
+
+    def along_line(response):
+        values = response[:, np.arange(len(t)), i]
+        values += (positions - i) * (response[:, np.arange(len(t)), i + 1] - values)
+        return values.mean(axis=-1)
+
+    # A narrow dark seal has two opposite gradients. Compare its middle to both
+    # flanks as well as measuring a single intensity step on plain frames.
+    scores = abs(along_line(strip[:, :, 4:-2] - strip[:, :, 2:-4]))
+    sides = strip[1::2]
+    dark = .5 * (sides[:, :, :-6] + sides[:, :, 6:]) - sides[:, :, 3:-3]
+    scores[1::2] = np.maximum(scores[1::2], 1.5 * along_line(dark))
+    distance = abs(shift[:, None]) + abs(shift[None, :])
+    choices = scores - .4 * distance
+    choices[::2, (abs(shift[:, None]) > 5) | (abs(shift[None, :]) > 5)] = -np.inf
+    ix = choices.reshape(4, -1).argmax(axis=1)
     rows = np.arange(4)
-    u, v = np.unravel_index(ix, penalty.shape)
+    u, v = np.unravel_index(ix, distance.shape)
     peak = scores[rows, u, v]
     if peak.min() < 4.:
         return None
 
     def subpixel(grid, x, y):
-        a, b = grid[rows, np.maximum(x-1, 0), y], grid[rows, np.minimum(x+1, 10), y]
+        a, b = grid[rows, np.maximum(x-1, 0), y], grid[rows, np.minimum(x+1, len(shift)-1), y]
         return shift[x] + np.clip(.5 * (b-a) / np.maximum(2*peak - a - b, .01), -.5, .5)
 
     start = q + n * subpixel(scores, u, v)[:, None]
@@ -90,6 +103,27 @@ def _snap(gray, q):
     if (abs(intersections[:, 2]) < 1.e-6).any():
         return None
     return np.ascontiguousarray(intersections[:, :2] / intersections[:, 2:], dtype=np.float32)
+
+
+def _side_disparity(a, b, top, bottom, limit, seed):
+    """Require multiple patches on a vertical edge to agree on its disparity."""
+    samples = []
+    for x, y in np.rint(np.linspace(top, bottom, 11)[1:-1]).astype(int):
+        patch = a[y-8:y+9, x-7:x+8]
+        strip = b[y-8:y+9, x-7-limit:x+8]
+        corr = cv2.matchTemplate(strip, patch, cv2.TM_CCOEFF_NORMED)[0, ::-1]
+        i = int(corr.argmax())
+        if not 0 < i < limit or corr[i] < .65:
+            continue
+        l, c, r = corr[i-1:i+2]
+        samples.append(i + .5 * (r-l) / max(2*c-r-l, 1.e-5))
+    if len(samples) < 5:
+        return None
+    samples = np.asarray(samples)
+    d = np.median(samples)
+    if abs(d - seed) > 1.5 or np.sum(abs(samples - d) < .5) < 5:
+        return None
+    return d
 
 
 def measure_clicks(left, right, points, camera, cfg):
@@ -122,9 +156,19 @@ def measure_clicks(left, right, points, camera, cfg):
         strip = b[y-9:y+10, max(0, x-9-limit):x+10]
         scores.append(cv2.matchTemplate(strip, patch, cv2.TM_CCOEFF_NORMED)[0, ::-1])
     guess = q.copy()
-    guess[:, 0] -= 1 + np.sum(scores, axis=0)[1:].argmax()
+    seed = 1 + np.sum(scores, axis=0)[1:].argmax()
+    guess[:, 0] -= seed
     opts = dict(winSize=(21, 21), maxLevel=0, minEigThreshold=1.e-5, flags=cv2.OPTFLOW_USE_INITIAL_FLOW)
     peer, fwd, _ = cv2.calcOpticalFlowPyrLK(a, b, q, guess, **opts)
+    # Each upright jamb has nearly constant depth. Re-measure x across the jamb,
+    # retain LK's measured y, then check the final pair in the reverse direction.
+    for t, btm in ((0, 3), (1, 2)):
+        d = _side_disparity(a, b, q[t], q[btm], limit, seed)
+        if d is not None:
+            ids = [t, btm]
+            peer[ids, 0] = q[ids, 0] - d
+        elif abs((q[t, 0] - peer[t, 0]) - (q[btm, 0] - peer[btm, 0])) > .9:
+            return None
     back, rev, _ = cv2.calcOpticalFlowPyrLK(b, a, peer, q.copy(), **opts)
     dx, dy = (q - peer).T
     if (not fwd.all() or not rev.all() or not np.isfinite(back).all() or not _ordered(peer, w, h, cfg.min_edge_px)

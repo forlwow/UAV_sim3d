@@ -38,6 +38,7 @@ def run(args):
     selections = {}
     if args.simple:
         from .simple_trial import SimpleTrial
+        from .simple_world import CENTER_WEIGHT, NORMAL_WEIGHT
 
         WindowTrial = SimpleTrial
         selections = load("simple_clicks.json")
@@ -90,7 +91,8 @@ def run(args):
     )
     if args.simple:
         run_meta["simple_control"] = dict(target_m=4.0, max_speed_mps=1.0, max_accel_mps2=0.8,
-                                          missing_ticks=5, ema=0.2, selection=selections)
+                                          missing_ticks=5, center_weight=CENTER_WEIGHT,
+                                          normal_weight=NORMAL_WEIGHT, selection=selections)
     (job / "run.json").write_text(encode(run_meta))
     plan = {}
     with (

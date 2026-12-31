@@ -4,6 +4,9 @@ from numbers import Integral
 
 import numpy as np
 
+CENTER_WEIGHT = 0.50
+NORMAL_WEIGHT = 0.20
+
 
 class WorldTarget:
     """Use a new instance for each selection. The caller associates the two eyes and pane."""
@@ -27,8 +30,8 @@ class WorldTarget:
         if sample is not None:
             self.source_seq, self.source_t, center, normal = sample
             if self.center is not None:
-                center = 0.8 * self.center + 0.2 * center
-                normal = 0.8 * self.normal + 0.2 * normal
+                center = (1 - CENTER_WEIGHT) * self.center + CENTER_WEIGHT * center
+                normal = (1 - NORMAL_WEIGHT) * self.normal + NORMAL_WEIGHT * normal
                 normal /= np.linalg.norm(normal)
             self.center, self.normal = center, normal
             self.goal = center + 4.0 * normal
