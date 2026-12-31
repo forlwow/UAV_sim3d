@@ -102,6 +102,15 @@ float2 latlong(float3 d,float spin){
     return float2(frac(atan2(d.x,-d.z)*.15915494+spin),.5-asin(clamp(d.y,-1,1))*.31830989);
 }
 float3 outside(float3 p,float3 d){
+#ifdef OPTICAL_GLASS
+    // One world-aligned panorama for primary rays, both eyes and all bounces.
+    // Intersect a distant sphere so parallel rays have modest, continuous parallax.
+    float3 delta=p-float3(0,6.5,0);
+    float b=dot(delta,d);
+    float t=sqrt(max(0,b*b+105*105-dot(delta,delta)))-b;
+    float3 v=normalize(delta+max(t,0)*d);
+    float3 env=Street.SampleLevel(samplerStreet,latlong(float3(-v.x,v.y,v.z),Lens.w),0).rgb;
+#else
     float3 v=d+p/55.0;
     v.y-=.076;
     float3 env=Street.SampleLevel(samplerStreet,latlong(v,Lens.w),.45).rgb;
@@ -109,6 +118,7 @@ float3 outside(float3 p,float3 d){
         float3 skyDir=float3(d.x,d.y+.105,d.z);
         env=Street.SampleLevel(samplerStreet,latlong(skyDir,.258),.72).rgb;
     }
+#endif
     float mist=Climate.z;
     return lerp(env,min(env,1)*.7+float3(.26,.32,.41)*saturate(v.y*4+.76),mist*.87);
 }
@@ -176,6 +186,30 @@ float3 surface(Solid s,float3 p,Hit hit,float3 ray,inout uint seed){
     }
     return value;
 }
+float3 residentialRoom(Solid s,float3 p,float2 q,float3 ray,float randPane){
+    float3 v=localVec(s,ray);
+    float2 slope=v.xy/max(.09,abs(v.z));
+    float2 roomUV=float2(p.x+p.z-1.34,p.y-1.85);
+    roomUV-=floor(roomUV/float2(3.62,3.35)+.5)*float2(3.62,3.35);
+    float3 room=Inside.SampleLevel(samplerInside,latlong(float3(roomUV+slope*4.7,-4.7),.37+.47*s.finish),1).rgb;
+    room=min(room,1.64)*float3(.98,.89,.73)*(.064+.28*s.finish);
+    if(s.finish<.25) room*=.7;
+    float2 cloth=(q+slope*.23)/(s.h.xy*2)+.5;
+    float clothWidth=.12+.83*frac(s.finish*13.1+.19*randPane);
+    if(s.finish<.37 && cloth.y>1-clothWidth && abs(s.forward.x)<.5){
+        float slat=frac((p.y+.23*slope.y)*31.2);
+        room=lerp(room,float3(.31,.30,.27)*(.43+.59*slat),.94*smoothstep(.02,.1,slat));
+    }
+    if(s.finish>.52 && (cloth.x<clothWidth*.56||cloth.x>1-clothWidth*.41)){
+        float fold=cos((q.x+slope.x*.23)*57+.34*sin(q.y*5)+randPane);
+        float3 fabric=lerp(float3(.38,.33,.27),float3(.23,.24,.27),randPane);
+        room=lerp(room,fabric*(.55+.27*fold+.1*noise(q*37)),.9);
+    }
+    return room;
+}
+#ifdef OPTICAL_GLASS
+#include "OpticalGlass.hlsl"
+#else
 float3 glassLight(Solid s,float3 p,Hit hit,float3 ray,inout uint seed){
     float2 uv=hit.local.xy/(s.h.xy*2)+.5;
     float2 q=hit.local.xy;
@@ -201,24 +235,7 @@ float3 glassLight(Solid s,float3 p,Hit hit,float3 ray,inout uint seed){
     refl+=float3(7,6,4)*glint*(1-Climate.z);
     float cosine=saturate(-dot(normal,ray));
     float fresnel=lerp(.21+.085*randPane,1,pow(1-cosine,5));
-    float3 v=localVec(s,ray);
-    float2 slope=v.xy/max(.09,abs(v.z));
-    float2 roomUV=float2(p.x+p.z-1.34,p.y-1.85);
-    roomUV-=floor(roomUV/float2(3.62,3.35)+.5)*float2(3.62,3.35);
-    float3 room=Inside.SampleLevel(samplerInside,latlong(float3(roomUV+slope*4.7,-4.7),.37+.47*s.finish),1).rgb;
-    room=min(room,1.64)*float3(.98,.89,.73)*(.064+.28*s.finish);
-    if(s.finish<.25) room*=.7;
-    float2 cloth=(q+slope*.23)/(s.h.xy*2)+.5;
-    float clothWidth=.12+.83*frac(s.finish*13.1+.19*randPane);
-    if(s.finish<.37 && cloth.y>1-clothWidth && abs(s.forward.x)<.5){
-        float slat=frac((p.y+.23*slope.y)*31.2);
-        room=lerp(room,float3(.31,.30,.27)*(.43+.59*slat),.94*smoothstep(.02,.1,slat));
-    }
-    if(s.finish>.52 && (cloth.x<clothWidth*.56||cloth.x>1-clothWidth*.41)){
-        float fold=cos((q.x+slope.x*.23)*57+.34*sin(q.y*5)+randPane);
-        float3 fabric=lerp(float3(.38,.33,.27),float3(.23,.24,.27),randPane);
-        room=lerp(room,fabric*(.55+.27*fold+.1*noise(q*37)),.9);
-    }
+    float3 room=residentialRoom(s,p,q,ray,randPane);
     float2 edge=min(uv,1-uv);
     float dust=pow(noise(q*135+id),5)*.14+noise(q*8+id)*.018;
     dust+=(1-smoothstep(.001,.052,min(edge.x,edge.y)))*.095;
@@ -226,6 +243,7 @@ float3 glassLight(Solid s,float3 p,Hit hit,float3 ray,inout uint seed){
     color+=dust*float3(.245,.24,.22);
     return color*(.73+.27*smoothstep(.0,.027,min(edge.x,edge.y)))+.003;
 }
+#endif
 float3 film(float3 x){
     float3 t=x*(2.31*x+.036)/(x*(2.38*x+.59)+.155);
     return pow(saturate(t),1/2.2);
@@ -238,7 +256,13 @@ void Draw(uint3 pixel:SV_DispatchThreadID){
     float2 principal=Lens.xy*.5;
     if(Calibrated!=0)principal=float2(449.5506325+.5,540.-258.5774918-.5);
     float2 uv=(float2(pixel.xy)+off-principal)/Lens.x;
+#ifdef DYNAMIC_STEREO
+    // The persistent Linux renderer sends forward and camera-up (including roll)
+    // in the Aim and three spare push-constant slots, respectively.
+    float3 front=normalize(Aim),right=normalize(cross(float3(e0,e1,e2),front)),up=cross(front,right);
+#else
     float3 front=normalize(Aim-Eye),right=normalize(cross(float3(0,1,0),front)),up=cross(front,right);
+#endif
     float3 d=normalize(front*Lens.z+uv.x*right+uv.y*up);
     Hit hit=trace(Eye,d,150,false);
     float3 rgb;

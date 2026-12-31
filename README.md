@@ -4,6 +4,16 @@
 
 [部署与依赖](docs/DEPLOY.md) · [双目数据 API](docs/2026-12-25-unity-stereo.md) · [开发索引](AGENTS.md)
 
+## 远程单窗巡检仿真
+
+在 Linux 开发机上用 Vulkan 生成动态双目图像。用四个角点选定一格窗，模拟按 K 后抵近到正面 4 m 并悬停一分钟。上游视觉源码、巡检插件、权重和渲染素材需要单独准备。参见[运行与评分](docs/remote-window.md)、[动态双目标定](docs/remote-stereo-check.md)和[渲染环境](unity/linux/README.md)。
+
+在仓库根目录预览要提交的源码清单，下面的命令不会连接开发机。
+
+```bash
+./run remote closed-loop --simple --suite window-nine --vision ../UAV_vision --dry-run
+```
+
 ## 快速开始
 
 在 Ubuntu 或 WSL 终端执行。准备 Python 3.11 或 3.12、venv、Git、curl 和 Mesa EGL，详见[完整部署说明](docs/DEPLOY.md)。

@@ -17,7 +17,7 @@ class Assets(unittest.TestCase):
             self.assertTrue(spec['url'].startswith('https://dl.polyhaven.org/file/ph-assets/'))
             for group in spec['groups']:
                 counts[group] += 1
-        self.assertEqual(counts, {'glass': 2, 'unity': 2, 'dxr': 22})
+        self.assertEqual(counts, {'glass': 2, 'unity': 2, 'dxr': 22, 'optics': 2})
 
     def test_cached_repair_and_failure(self):
         name = 'test/demo.hdr'

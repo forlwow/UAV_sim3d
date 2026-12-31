@@ -1,0 +1,9 @@
+{
+  "columns": 13,
+  "returns": 9,
+  "floors": 10,
+  "pitch": 1.30,
+  "rise": 1.65,
+  "joint": 0.078,
+  "target_row": 6
+}

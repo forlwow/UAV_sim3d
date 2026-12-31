@@ -6,8 +6,8 @@ unset PYTHONPATH
 python="${PYTHON:-python3}"
 profile="${1:-glass}"
 case "$profile" in
-    glass|unity|dxr|all) ;;
-    *) echo "Usage: PYTHON=python3.11 ./setup.sh [glass|unity|dxr|all]" >&2; exit 2 ;;
+    glass|unity|dxr|optics|all) ;;
+    *) echo "Usage: PYTHON=python3.11 ./setup.sh [glass|unity|dxr|optics|all]" >&2; exit 2 ;;
 esac
 command -v curl >/dev/null || { echo '请先安装 curl' >&2; exit 1; }
 if [[ ! -x .venv/bin/python ]]; then

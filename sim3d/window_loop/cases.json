@@ -1,0 +1,213 @@
+{
+  "D5": {
+    "pane": 22,
+    "light": "day",
+    "d": 7,
+    "side": 0,
+    "dy": -0.6,
+    "yaw_offset": 20,
+    "aim_px": [
+      150,
+      180
+    ],
+    "seed": 270201,
+    "noise": "jitter",
+    "network": "net",
+    "bias": [
+      0.004,
+      -0.003,
+      -0.003,
+      0.045
+    ]
+  },
+  "D7": {
+    "pane": 22,
+    "light": "day",
+    "d": 8,
+    "side": 0,
+    "dy": 0,
+    "yaw_offset": 1.2,
+    "aim_px": [
+      430,
+      256
+    ],
+    "seed": 261201,
+    "noise": "jitter",
+    "network": "net",
+    "bias": [
+      0.004,
+      -0.003,
+      -0.003,
+      0.045
+    ]
+  },
+  "D8": {
+    "pane": 48,
+    "light": "low_sun",
+    "d": 8.5,
+    "side": 25,
+    "dy": 0.65,
+    "yaw_offset": -24,
+    "aim_px": [
+      820,
+      325
+    ],
+    "seed": 270202,
+    "noise": "jitter",
+    "network": "net",
+    "bias": [
+      -0.004,
+      0.003,
+      0.003,
+      -0.045
+    ]
+  },
+  "J1": {
+    "pane": 50,
+    "light": "day",
+    "d": 8,
+    "side": 15,
+    "dy": 0.35,
+    "yaw_offset": 1.2,
+    "aim_px": [
+      430,
+      291
+    ],
+    "seed": 4031,
+    "noise": "jitter",
+    "network": "net",
+    "bias": [
+      0.004,
+      -0.003,
+      -0.003,
+      0.045
+    ],
+    "hold_s": 60
+  },
+  "J2": {
+    "pane": 50,
+    "light": "overcast",
+    "d": 8,
+    "side": -15,
+    "dy": -0.35,
+    "yaw_offset": 1.2,
+    "aim_px": [
+      430,
+      221
+    ],
+    "seed": 4032,
+    "noise": "jitter",
+    "network": "net",
+    "bias": [
+      0.004,
+      -0.003,
+      -0.003,
+      0.045
+    ],
+    "hold_s": 60
+  },
+  "J3": {
+    "pane": 53,
+    "light": "day",
+    "d": 8,
+    "side": 0,
+    "dy": 0.0,
+    "yaw_offset": 1.2,
+    "aim_px": [
+      430,
+      256
+    ],
+    "seed": 4033,
+    "noise": "jitter",
+    "network": "net",
+    "bias": [
+      0.004,
+      -0.003,
+      -0.003,
+      0.045
+    ],
+    "hold_s": 60
+  },
+  "J4": {
+    "pane": 58,
+    "light": "low_sun",
+    "d": 8,
+    "side": 25,
+    "dy": 0.35,
+    "yaw_offset": 1.2,
+    "aim_px": [
+      430,
+      291
+    ],
+    "seed": 4034,
+    "noise": "jitter",
+    "network": "net",
+    "bias": [
+      0.004,
+      -0.003,
+      -0.003,
+      0.045
+    ],
+    "hold_s": 60
+  },
+  "J5": {
+    "pane": 50,
+    "light": "low_sun",
+    "d": 8,
+    "side": 0,
+    "dy": 0.0,
+    "yaw_offset": 1.2,
+    "aim_px": [
+      430,
+      256
+    ],
+    "seed": 4035,
+    "noise": "jitter",
+    "network": "net",
+    "bias": [
+      0.004,
+      -0.003,
+      -0.003,
+      0.045
+    ],
+    "hold_s": 60
+  },
+  "J6": {
+    "pane": 49,
+    "light": "overcast",
+    "d": 8,
+    "side": 0,
+    "dy": 0.0,
+    "yaw_offset": 1.2,
+    "aim_px": [
+      430,
+      256
+    ],
+    "seed": 4036,
+    "noise": "jitter",
+    "network": "net",
+    "bias": [
+      0.004,
+      -0.003,
+      -0.003,
+      0.045
+    ],
+    "hold_s": 60
+  },
+  "F9": {
+    "pane": 22,
+    "light": "day",
+    "d": 8,
+    "side": 0,
+    "dy": 0,
+    "yaw_offset": 1.2,
+    "aim_px": [
+      430,
+      256
+    ],
+    "seed": 261201,
+    "noise": "jitter",
+    "network": "local",
+    "takeover": true
+  }
+}

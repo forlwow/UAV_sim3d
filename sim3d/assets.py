@@ -9,7 +9,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1] / "assets"
 FILES = json.loads(Path(__file__).with_suffix(".json").read_text())
-GROUPS = ("glass", "unity", "dxr", "all")
+GROUPS = ("glass", "unity", "dxr", "optics", "all")
 
 
 def valid(path, digest):

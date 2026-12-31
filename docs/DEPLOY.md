@@ -7,9 +7,12 @@
 | 目标 | 在项目根目录执行 | 额外依赖 |
 | --- | --- | --- |
 | 玻璃楼、红点场景、配置预览 | `./setup.sh` | Mesa EGL、兼容的 UAV_vision，默认安装脚本会准备 |
+| Ubuntu 自定义光追样片 | `./setup.sh optics` 后按 [Vulkan 说明](../unity/linux/README.md) 安装编译工具 | NVIDIA 独显、Vulkan、Mono，无需 Unity Editor |
 | 旧版 Unity 日间样板 | `./setup.sh unity` | WSL、Windows Unity Editor、D3D11 |
 | HDRP 样片和连续双目接口 | `./setup.sh dxr` | WSL、Windows Unity Editor、DX12 硬件光追 |
 | 一次准备全部依赖和素材 | `./setup.sh all` | 合并以上条件，Unity 编辑器和显卡驱动仍需另装 |
+
+需要远程回放或动态闭环时，先按[远程任务部署](remote-window.md#更换开发机时的部署)准备仿真环境、匹配的视觉工作区和独立巡检插件。基础观察台安装不会安装这些外部依赖。
 
 ## 首次安装
 
@@ -41,7 +44,7 @@ export UAV_VISION="$(realpath ../UAV_vision-window)"
 
 ## 素材下载与离线使用
 
-[素材清单](../sim3d/assets.json)固定了 Poly Haven 的 25 个 [CC0](https://polyhaven.com/license) 文件、来源 URL 与 SHA-256。实时玻璃场景首次加载检查两张 HDR，Unity 的两个 render.sh 也会分别自动检查。只下载缺失或不匹配的素材，校验成功才替换缓存。下载需要 HTTPS 访问 dl.polyhaven.org。全量缓存约 269 MiB，位于项目的 assets/。
+[素材清单](../sim3d/assets.json)固定了 Poly Haven 的 26 个 [CC0](https://polyhaven.com/license) 文件、来源 URL 与 SHA-256。实时玻璃场景首次加载检查两张 HDR，Unity 的两个 render.sh 也会分别自动检查。只下载缺失或不匹配的素材，校验成功才替换缓存。下载需要 HTTPS 访问 dl.polyhaven.org。Vulkan 高画质模式增加 16K 街景，完整缓存约 661 MiB，位于项目的 assets/。
 
 ```bash
 .venv/bin/python -B -m sim3d.assets glass
